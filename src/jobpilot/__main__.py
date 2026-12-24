@@ -1,0 +1,108 @@
+import argparse
+import subprocess
+import sys
+
+from alembic.util.exc import CommandError
+from sqlalchemy.exc import SQLAlchemyError
+
+from .app import ROOT, doctor, init
+
+
+def main(argv=None, home=ROOT / "private"):
+    cli = argparse.ArgumentParser(description="JobPilot · local job assistant")
+    cli.add_argument(
+        "action",
+        choices=(
+            "demo",
+            "init",
+            "doctor",
+            "scan",
+            "setup",
+            "run",
+            "backup",
+            "greenhouse-key",
+            "service-on",
+            "service-off",
+            "service-status",
+        ),
+    )
+    args = cli.parse_args(argv)
+    try:
+        if args.action == "demo":
+            from .demo import run
+
+            print(run())
+            return 0
+        if args.action == "init":
+            init(home)
+        if args.action.startswith("service-"):
+            from .service import manage
+
+            if args.action == "service-on":
+                doctor(home)
+            print(manage(args.action, home))
+            return 0
+        info = doctor(home)
+        if args.action == "backup":
+            from .backup import snapshot
+
+            print(f"Відновлення в тимчасовій папці перевірено · вакансій {snapshot(home)}")
+        elif args.action == "greenhouse-key":
+            import getpass
+
+            from keyring.backends.macOS import Keyring
+
+            from .boards import BOARDS
+            from .greenhouse import SERVICE
+
+            if not sys.stdin.isatty():
+                raise ValueError("terminal required")
+            board = input("Код авторизованої дошки Greenhouse: ").strip()
+            if board not in BOARDS["greenhouse"]:
+                raise ValueError("unconfigured board")
+            secret = getpass.getpass("Job Board API key від роботодавця (приховано): ").strip()
+            if not secret or not secret.isascii() or ":" in secret:
+                raise ValueError("invalid key")
+            Keyring().set_password(SERVICE, board, secret)
+            print("Ключ збережено у Keychain для однієї дошки.")
+        elif args.action == "scan":
+            import asyncio
+
+            from .feeds import scan
+            from .queue import cards
+
+            print(asyncio.run(scan(home)))
+            for row in cards(home, "new"):
+                print(row["title"], row["url"])
+        elif args.action in ("setup", "run"):
+            import fcntl
+
+            with (home / "bot.lock").open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    print("JobPilot вже запущено.")
+                    return 1
+                try:
+                    from .bot import run
+
+                    run(home, args.action == "setup")
+                except Exception as exc:  # noqa: BLE001 - never expose Telegram URLs in tracebacks
+                    print(
+                        f"Telegram: {type(exc).__name__}. Перевір мережу та Keychain. Для нового токена: ./pilot setup",
+                        file=sys.stderr,
+                    )
+                    return 1
+        else:
+            print(info)
+    except (ValueError, OSError, SQLAlchemyError, CommandError, subprocess.SubprocessError):
+        print(
+            "Check private JSON, permissions (700/600), Git tracking and SQLite schema. Run ./pilot init for migrations.",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

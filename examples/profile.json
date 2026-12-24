@@ -1,0 +1,5 @@
+{
+  "name":"Example Candidate", "title":"Mobile Developer", "english":"B1",
+  "skills":["Flutter"],
+  "facts":[{"id":"example-1","project":"Example","claim":"Example only","source":"example"}]
+}

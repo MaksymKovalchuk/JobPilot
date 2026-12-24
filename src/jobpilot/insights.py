@@ -1,0 +1,316 @@
+"""Deterministic hints based only on explicit wording in a posting."""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from defusedxml import ElementTree as ET
+
+from .geography import us_filter
+from .skills import RULES
+
+ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+
+
+def parse_rates(raw):
+    root = ET.fromstring(raw)
+    for day in root.iter():
+        if day.get("time"):
+            stamp = date.fromisoformat(day.get("time"))
+            if 0 <= (date.today() - stamp).days <= 7:
+                for element in day:
+                    if element.get("currency") == "USD":
+                        value = float(element.get("rate"))
+                        if 0.1 < value < 10:
+                            return f"{stamp} {value}"
+    return None
+
+
+def fx(record):
+    if record:
+        stamp, rate = record.split()
+        if 0 <= (date.today() - date.fromisoformat(stamp)).days <= 7:
+            return float(rate)
+    return None
+
+
+@dataclass
+class Info:
+    hidden: str = ""
+    money: str = "Оплату не вказано"
+    mode: str = "Формат не вказано"
+    geo: str = ""
+    english: str = ""
+    experience: str = ""
+    stack: str = ""
+    evidence: str = ""
+    pay_note: str = ""
+    pay_state: str = "unknown"
+
+
+NUM = r"(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d{1,6})(?:[.,]\d{1,2})?"
+CUR = r"(?:USD|EUR|[$€])"
+PRICE = re.compile(
+    rf"(?<![\d.,])(?P<pre>{CUR})?\s*(?P<low>{NUM})(?:\s*(?:[-–—]|to|до)\s*{CUR}?\s*(?P<high>{NUM}))?\s*(?P<post>{CUR})?(?!\d)",
+    re.IGNORECASE,
+)
+PERIOD = re.compile(
+    r"^\s*(?:(?:net|gross|чистими|до податків)\s*)?(?:/|per\b|на\b|за\b|a\b)?\s*(hour|hr\b|h\b|годин|год\b|month|міс|mo\b|year|рік|annum)",
+    re.IGNORECASE,
+)
+
+
+def number(s):
+    return float(re.sub(r"[ ,.\u00a0](?=\d{3}\b)", "", s).replace(",", "."))
+
+
+def salary(a, text, prefs, rate):
+    text = re.sub(
+        r"(?<![\d.])(\d+(?:[.,]\d+)?)\s*(?:k|тис)\b",
+        lambda m: str(round(float(m[1].replace(",", ".")) * 1000)),
+        text,
+        flags=re.IGNORECASE,
+    )
+    for m in PRICE.finditer(text):
+        cur = m["pre"] or m["post"]
+        if not cur:
+            continue
+        prefix = text[max(0, m.start() - 65) : m.start()]
+        if re.search(
+            r"bonus|equipment|budget|allowance|бюджет|бонус|relocation package|stipend|reimbursement|training|компенсація навчання",
+            prefix + " " + text[m.end() : m.end() + 32],
+            re.IGNORECASE,
+        ):
+            continue
+        suffix = text[m.end() :]
+        period = PERIOD.search(suffix)
+        annual = re.search(
+            r"(?:per year|annual(?:ly)?|yearly)\s*[:\-]?\s*(?:CAD|USD|EUR)?\s*$",
+            prefix,
+            re.IGNORECASE,
+        )
+        other = re.search(r"\b(CAD|AUD|NZD|SGD|HKD)\s*$", prefix, re.IGNORECASE) or re.match(
+            r"\s*(CAD|AUD|NZD|SGD|HKD)\b", suffix, re.IGNORECASE
+        )
+        amount = number(m["high"] or m["low"])
+        symbol = "$" if cur.upper() in ("USD", "$") else "€"
+        is_from = bool(
+            re.search(
+                r"(?:\bfrom|від|starting at|at least|minimum|min\.?|не менше|мінімум)\s*$",
+                prefix,
+                re.IGNORECASE,
+            )
+            or suffix.lstrip().startswith("+")
+        )
+        a.money = (
+            ("від " if is_from and not m["high"] else "")
+            + symbol
+            + m["low"]
+            + ("–" + m["high"] if m["high"] else "")
+        )
+        if other and symbol == "$":
+            a.money = other[1].upper() + " " + a.money
+            a.money += (
+                "/рік"
+                if annual or (period and period[1].lower() in ("year", "annum"))
+                else " · звірити період"
+            )
+            a.pay_note = "Уточнити суму net у євро"
+            return
+        if annual and not period:
+            a.money += "/рік"
+            a.pay_note = "Уточнити суму після податків"
+            return
+        if not period:
+            if (
+                not re.search(r"salary|wage notice|pay|rate|зарплат|оплата", prefix, re.IGNORECASE)
+                and m.start() > 3
+            ):
+                a.money = "Оплату не вказано"
+                continue
+            a.money += " · період уточнити"
+            return
+        unit = period[1].lower()
+        hours = unit.startswith(("h", "год"))
+        year = unit.startswith(("y", "р", "ann"))
+        a.money += "/год" if hours else "/рік" if year else "/міс"
+        basis = re.search(
+            r"\b(net|gross|чистими|до податків)\b", suffix[: period.end() + 12], re.IGNORECASE
+        )
+        if basis:
+            a.money += " " + basis[1]
+        pay = prefs.pay
+        if not pay or (pay.currency, pay.period, pay.basis) != ("EUR", "month", "net"):
+            return
+        if re.match(
+            r"\s*(?:[–—-]|to\b|до\b|or\b)\s*(?:[$€]|USD|EUR|\d)",
+            suffix[period.end() :],
+            re.IGNORECASE,
+        ):
+            a.money += " · діапазон уточнити"
+            return
+        net = basis and basis[1].casefold() in ("net", "чистими")
+        if net and symbol == "€" and not hours:
+            low = number(m["low"]) / (12 if year else 1)
+            high = amount / (12 if year else 1)
+            upto = re.search(r"(?:up to|до|maximum)\s*$", prefix, re.IGNORECASE)
+            if low >= pay.minimum and (not upto or m["high"]):
+                a.pay_state = "match"
+            elif high >= pay.minimum:
+                a.pay_state = "range"
+        if is_from and not m["high"]:
+            return
+        if symbol == "$" and not rate:
+            return
+        ceiling = (
+            amount * (160 if hours else 1 / 12 if year else 1) / (rate if symbol == "$" else 1)
+        )
+        a.pay_note = (
+            f"До ≈ €{ceiling:.0f}/міс"
+            + (" за 160 год" if hours else "")
+            + (" · курс ЄЦБ" if symbol == "$" else "")
+            + " · без перерахунку податків"
+        )
+        if ceiling < pay.minimum:
+            a.pay_state = "low"
+            a.hidden = f"Орієнтовно нижче €{pay.minimum} net/міс"
+        return
+
+
+LEVELS = {
+    "advanced": "C1",
+    "upper-intermediate": "B2",
+    "upper intermediate": "B2",
+    "intermediate": "B1",
+    "pre-intermediate": "A2",
+    "fluent": "Fluent",
+}
+LANG = r"(?:english|англійськ\w*)"
+LEVEL = (
+    r"\b(?:[abc][12]\+?|upper[- ]intermediate|pre-intermediate|advanced|intermediate|fluent)(?!\w)"
+)
+
+
+def language(body):
+    for pattern in (rf"({LEVEL})[ ,\w-]{{0,18}}?{LANG}", rf"{LANG}[^.;!?]{{0,32}}?({LEVEL})"):
+        m = re.search(pattern, body, re.IGNORECASE)
+        if m:
+            optional = bool(
+                re.search(
+                    r"nice to have|as a plus|is a plus|preferred|бажано|буде плюсом|optional",
+                    body[max(0, m.start() - 16) : m.end() + 20],
+                    re.IGNORECASE,
+                )
+            )
+            return LEVELS.get(m[1].lower(), m[1].upper()) + (" (бажано)" if optional else "")
+    return ""
+
+
+def experience(body):
+    body = re.split(
+        r"requirements|great fit|must have|вимоги|вимога до кандидата",
+        body,
+        flags=re.IGNORECASE,
+        maxsplit=1,
+    )[-1]
+    values = [
+        f"Flutter {m[1]}+ р."
+        for m in re.finditer(
+            r"Flutter\s+від\s+(\d{1,2})\s+(?:року|років|роки)\b", body, re.IGNORECASE
+        )
+    ]
+    for m in re.finditer(
+        r"(?<!\d)(\d{1,2}\+?)\s*(?:years?|роки|рік|років)\b([^.!?;]{0,85})", body, re.IGNORECASE
+    ):
+        if re.search(
+            r"company|agency|founded|компані|або понад",
+            body[max(0, m.start() - 50) : m.start()],
+            re.IGNORECASE,
+        ):
+            continue
+        tail = m[2].lower()
+        if not re.search(r"experience|досвід|mobile|flutter|розроб|development", tail):
+            continue
+        area = "Flutter" if "flutter" in tail else "Mobile" if "mobile" in tail else "розробка"
+        values.append(f"{area} {m[1]} р.")
+    return " · ".join(dict.fromkeys(values[:2]))
+
+
+def analyse(title, body, prefs, rate=None, *, place=""):
+    text = f"{title} {body}"
+    a = Info()
+    salary(a, body, prefs, rate)
+    if a.money == "Оплату не вказано":
+        salary(a, title, prefs, rate)
+    service = re.search(
+        r"на військову службу|військова служба за контрактом|служба за контрактом|must enlist|military service required",
+        text,
+        re.IGNORECASE,
+    )
+    if service and not re.search(
+        r"не передбачає|не вимагає|не потрібно|\b(?:no|not|без|не)\s*$",
+        text[max(0, service.start() - 22) : service.start()],
+        re.IGNORECASE,
+    ):
+        a.hidden = "Військова служба"
+        a.evidence = service[0]
+    mode_text = re.sub(
+        r"\b(?:no|not) (?:office only|on-?site only|remote|hybrid)\b|remote config|hybrid (?:apps?|applications?|frameworks?|mobile|development)\b",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if re.search(r"hybrid|гібрид", mode_text, re.IGNORECASE):
+        a.mode = "Hybrid"
+    elif re.search(
+        r"office only|on[- ]?site only|лише з офісу|тільки в офісі", mode_text, re.IGNORECASE
+    ):
+        a.mode = "Лише офіс"
+        a.hidden = a.hidden or "Лише офіс"
+    elif re.search(
+        r"\bremote\b|віддален|work from anywhere|home[- ]based", mode_text, re.IGNORECASE
+    ):
+        a.mode = "Remote"
+    if re.search(r"\bon[- ]?site\b", place, re.IGNORECASE):
+        a.mode = "On-site"
+    geo = re.search(
+        r"\b(?:US|USA|UK|United States|Ukraine|Poland|Spain|Germany|EU|Europe|EMEA|Canada|Romania) only\b|(?:must be based in|only from|remote from|remote within|лише з|тільки з) (?:the )?(?:US|USA|UK|United States|Ukraine|Poland|Spain|Germany|EU|Europe|EMEA|Canada|Romania|України|Польщі)\b|worldwide remote|remote worldwide|work from anywhere",
+        text,
+        re.IGNORECASE,
+    )
+    if geo:
+        a.geo = geo[0]
+    if prefs.exclude_us_local:
+        us_filter(a, title, body, place)
+    a.english = language(body)
+    a.experience = experience(body)
+    skills = [
+        "Flutter",
+        "Dart",
+        "React Native",
+        "SwiftUI",
+        "Jetpack Compose",
+        "Python",
+        "iOS",
+        "Android",
+        "BLoC",
+        "Riverpod",
+        "Firebase",
+        "REST",
+        "GraphQL",
+        "Swift",
+        "Kotlin",
+        "WebSockets",
+        "SQLite",
+        "CI/CD",
+        "AI-assisted",
+    ]
+
+    a.stack = " · ".join(
+        [
+            s
+            for s in skills
+            if re.search(r"(?<!\w)(?:" + RULES[s][1] + r")(?!\w)", text, re.IGNORECASE)
+        ][:6]
+    )
+    return a

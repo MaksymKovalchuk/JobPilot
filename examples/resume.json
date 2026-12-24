@@ -1,0 +1,127 @@
+{
+  "facts": {
+    "name": {
+      "text": "Example Candidate",
+      "tags": [],
+      "source": "example"
+    },
+    "title": {
+      "text": "Mobile Developer",
+      "tags": [],
+      "source": "example"
+    },
+    "contact": {
+      "text": "+00 123 456 789 | example@example.org | linkedin.com/in/example",
+      "tags": [],
+      "source": "example"
+    },
+    "summary": {
+      "text": "I build accessible mobile interfaces.",
+      "tags": [],
+      "source": "example"
+    },
+    "career": {
+      "text": "Mobile software development",
+      "tags": [],
+      "source": "example"
+    },
+    "mobile": {
+      "text": "Flutter and Dart",
+      "tags": [
+        "Flutter"
+      ],
+      "source": "example"
+    },
+    "data": {
+      "text": "REST",
+      "tags": [],
+      "source": "example"
+    },
+    "testing": {
+      "text": "Unit testing",
+      "tags": [],
+      "source": "example"
+    },
+    "security": {
+      "text": "Secure storage",
+      "tags": [],
+      "source": "example"
+    },
+    "ci": {
+      "text": "CI/CD",
+      "tags": [],
+      "source": "example"
+    },
+    "ai": {
+      "text": "AI-assisted reviews",
+      "tags": [],
+      "source": "example"
+    },
+    "role": {
+      "text": "Mobile Developer | Example | May 2020 - Jan 2024",
+      "tags": [],
+      "source": "example"
+    },
+    "release": {
+      "text": "I shipped an example app.",
+      "tags": [
+        "Releases"
+      ],
+      "source": "example"
+    },
+    "testing_case": {
+      "text": "I tested Flutter interfaces.",
+      "tags": [
+        "Flutter"
+      ],
+      "source": "example"
+    },
+    "research": {
+      "text": "I prototyped a mobile interface.",
+      "tags": [],
+      "source": "example"
+    },
+    "game": {
+      "text": "I tested a mobile game.",
+      "tags": [
+        "Android"
+      ],
+      "source": "example"
+    },
+    "education": {
+      "text": "Example University",
+      "tags": [],
+      "source": "example"
+    },
+    "languages": {
+      "text": "English B1",
+      "tags": [],
+      "source": "example"
+    },
+    "english": {
+      "text": "My English level is B1.",
+      "tags": [],
+      "source": "example"
+    },
+    "years": {
+      "text": "I have worked in mobile development.",
+      "tags": [],
+      "source": "example"
+    },
+    "intro": {
+      "text": "I build mobile apps.",
+      "tags": [],
+      "source": "example"
+    }
+  },
+  "roles": [
+    {
+      "heading": "role",
+      "items": [
+        "release",
+        "testing_case"
+      ],
+      "page": 1
+    }
+  ]
+}

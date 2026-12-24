@@ -1,0 +1,143 @@
+"""Weighted coverage of recognized requirements. No inference from private prose."""
+
+import re
+from dataclasses import dataclass
+
+from .insights import experience, language
+from .profile import Profile
+from .skills import RULES
+
+REQUIRED = r"\b(?:requirements(?![,]| of | arrive )|to thrive in this role|what we look for|great fit|must[- ]have|вимоги|що для нас важливо)\b"
+OPTIONAL = r"\b(?:nice[- ]to[- ]have|bonus(?=:)|would be a plus|as a plus|буде плюсом|буде перевагою|бажано|optional)\b"
+ALTERNATIVE = r"\s*(?:/|,?\s*\b(?:or|або|чи)\b)\s*"
+
+
+@dataclass(frozen=True)
+class Match:
+    points: int
+    maximum: int
+    hits: list[str]
+    verify: list[str]
+    evidence: list[str]
+    extras: list[str]
+    technical: int | None
+    tech_points: int
+    tech_maximum: int
+
+    @property
+    def percent(self):
+        if len(self.hits) + len(self.verify) < 3:
+            return None
+        return round(100 * self.points / self.maximum)
+
+
+def groups(text):
+    found = []
+    for label, (_, pattern) in RULES.items():
+        m = re.search(rf"(?<!\w)(?:{pattern})(?!\w)", text, re.IGNORECASE)
+        if m:
+            found.append((m.start(), m.end(), label))
+    state = {"BLoC", "Provider", "Riverpod"}
+    alternatives = re.search(
+        r"(?:bloc|provider|riverpod)(?:,\s*(?:bloc|provider|riverpod))+,?\s+(?:or|або)\s+(?:similar|bloc|provider|riverpod)\b",
+        text,
+        re.IGNORECASE,
+    )
+    result = []
+    end = 0
+    for start, stop, label in sorted(found):
+        gap = text[end:start]
+        if result and (
+            (alternatives and label in state and result[-1][-1] in state and gap.strip() == ",")
+            or re.fullmatch(ALTERNATIVE, gap, re.IGNORECASE)
+            or (gap.strip() == "(" and label == "MVI")
+            or (
+                gap.strip() == "," and re.match(r"\s*,?\s*(?:or|або)\b", text[stop:], re.IGNORECASE)
+            )
+        ):
+            result[-1].append(label)
+        else:
+            result.append([label])
+        end = stop
+    return result
+
+
+def sections(body):
+    # Keep required sections after optional ones, even in flattened RSS.
+    headings = list(
+        re.finditer(
+            rf"(?P<required>{REQUIRED})|(?P<optional>{OPTIONAL})|(?P<stop>\b(?:your day.to.day|what we offer|ми пропонуємо|equal opportunity employer)\b)",
+            body,
+            re.IGNORECASE,
+        )
+    )
+    primary = []
+    secondary = []
+    if not any(m.lastgroup == "required" for m in headings):
+        primary.append(body[: headings[0].start()] if headings else body)
+    for i, m in enumerate(headings):
+        end = headings[i + 1].start() if i + 1 < len(headings) else len(body)
+        if m.lastgroup != "stop":
+            (primary if m.lastgroup == "required" else secondary).append(body[m.end() : end])
+    return ". ".join(primary), ". ".join(secondary)
+
+
+def evaluate(title: str, body: str, profile: Profile) -> Match:
+    skills = {s.casefold() for s in profile.skills}
+    for fact in profile.facts:
+        skills.update(s.casefold() for s in fact.skills)
+    required, extra = sections(body)
+    # Remove common inline preferences without losing later requirements.
+    inline = r"\b(?:ideally with|preferably with)\s+([^.;\n]{1,100})"
+    extra += ". " + ". ".join(re.findall(inline, required, re.IGNORECASE))
+    required = re.sub(inline, "", required, flags=re.IGNORECASE)
+    hits, verify = [], []
+    points = maximum = 0
+
+    def add(label, weight, ok):
+        nonlocal points, maximum
+        maximum += weight
+        if ok:
+            hits.append(label)
+            points += weight
+        else:
+            verify.append(label)
+
+    required = re.sub(
+        r"\b(?:no (?:experience (?:in|with) )?\w+(?: experience)? (?:is )?(?:required|needed)|\w+(?: experience)? (?:is )?not required)\b",
+        "",
+        required,
+        flags=re.IGNORECASE,
+    )
+    core = groups(title + ". " + required)
+    for group in core:
+        known = next((s for s in group if s.casefold() in skills), None)
+        add(known or " / ".join(group), max(RULES[s][0] for s in group), bool(known))
+    for area, years in re.findall(r"(\S+) (\d+)\+? р\.", experience(required)):
+        have = profile.years.get(area)
+        if have is not None:
+            add(f"{area} {have}+ р. (треба {years}+)", 2, have >= int(years))
+    tech_points, tech_maximum = points, maximum
+    technical = round(100 * points / maximum) if len(hits) + len(verify) >= 3 else None
+    level = language(required) or language(
+        re.split(OPTIONAL, body, maxsplit=1, flags=re.IGNORECASE)[0]
+    )
+    if level[:2] in ("A1", "A2", "B1", "B2", "C1", "C2") and "бажано" not in level:
+        add(f"English {level} (профіль {profile.english})", 3, profile.english >= level)
+    extras = []
+    if extra:
+        extras = [
+            s
+            for g in groups(extra)
+            for s in g
+            if s.casefold() in skills and not any(s in group for group in core)
+        ]
+    projects = {}
+    for fact in profile.facts:
+        for skill in fact.skills:
+            if skill in hits + extras:
+                projects.setdefault(fact.project, {})[skill] = None
+    evidence = [project + " · " + ", ".join(tags) for project, tags in projects.items()]
+    return Match(
+        points, maximum, hits, verify, evidence, extras, technical, tech_points, tech_maximum
+    )
