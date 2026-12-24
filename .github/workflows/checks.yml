@@ -4,7 +4,8 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-15
+    # A retry can use the other pool if one architecture is out of capacity.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
