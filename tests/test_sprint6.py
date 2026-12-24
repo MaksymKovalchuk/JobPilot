@@ -259,3 +259,20 @@ def test_interrupted_delivery(demo):
     with pytest.raises(ValueError, match="locked"):
         app.dispatch(d.home, 12, k, d.transport)
     assert not d.posts
+
+
+def test_locale_change_preserves_consent(demo):
+    from jobpilot.i18n import language
+
+    previous = language.set("en")
+    try:
+        key, _, plan, _ = demo.open()
+        language.set("uk")
+        state, _, original, _ = app.advance(demo.home, 12, key, "grant")
+        assert original == plan and state is app.ApplicationState.READY
+        assert not demo.posts
+        language.set("en")
+        assert app.dispatch(demo.home, 12, key, demo.transport) == "received"
+        assert len(demo.posts) == 1
+    finally:
+        language.reset(previous)

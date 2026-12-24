@@ -101,7 +101,7 @@ def plan(job, pack, form):
             "include_ai_disclaimer",
         )
     ):
-        pending.append("Переглянь додаткові поля, локацію та умови на сайті")
+        pending.append("greenhouse.check_additional_fields_location_and_terms_on")
     if not isinstance(form["questions"], list) or len(form["questions"]) > 80:
         raise ValueError("question count")
     for question in form["questions"]:
@@ -138,9 +138,9 @@ def plan(job, pack, form):
             break
         else:
             if required:
-                pending.append(label[:160])
+                pending.append({"employer_label": label[:160]})
     if not {"first_name", "last_name", "email"} <= fields.keys() or "resume" not in files:
-        pending.append("Звір обов’язкові контакти й поле резюме")
+        pending.append("greenhouse.check_required_contact_fields_and_resume")
     return {
         "schema": hashlib.sha256(json.dumps(form, sort_keys=True).encode()).hexdigest(),
         "fields": fields,

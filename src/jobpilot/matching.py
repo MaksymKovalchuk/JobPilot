@@ -3,7 +3,8 @@
 import re
 from dataclasses import dataclass
 
-from .insights import experience, language
+from .i18n import stored
+from .insights import experience_requirements, language_requirement
 from .profile import Profile
 from .skills import RULES
 
@@ -23,6 +24,8 @@ class Match:
     technical: int | None
     tech_points: int
     tech_maximum: int
+    experience_gaps: tuple[str, ...] = ()
+    report_gaps: tuple[str, ...] = ()
 
     @property
     def percent(self):
@@ -107,10 +110,10 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
     inline = r"\b(?:ideally with|preferably with)\s+([^.;\n]{1,100})"
     extra += ". " + ". ".join(re.findall(inline, required, re.IGNORECASE))
     required = re.sub(inline, "", required, flags=re.IGNORECASE)
-    hits, verify = [], []
+    hits, verify, report_gaps = [], [], []
     points = maximum = 0
 
-    def add(label, weight, ok):
+    def add(label, weight, ok, report_label=None):
         nonlocal points, maximum
         maximum += weight
         if ok:
@@ -118,6 +121,7 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
             points += weight
         else:
             verify.append(label)
+            report_gaps.append(report_label or label)
 
     required = re.sub(
         r"\b(?:no (?:experience (?:in|with) )?\w+(?: experience)? (?:is )?(?:required|needed)|\w+(?: experience)? (?:is )?not required)\b",
@@ -129,26 +133,38 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
     for group in core:
         known = next((s for s in group if s.casefold() in skills), None)
         add(known or " / ".join(group), max(RULES.get(s, (2, ""))[0] for s in group), bool(known))
-    for area, years in re.findall(r"(\S+) (\d+)\+? р\.", experience(required)):
-        have = profile.years.get(area)
+    experience_gaps = []
+    for area, raw_years in experience_requirements(required):
+        years = raw_years.rstrip("+")
+        display = stored("experience.general") if area == "development" else area
+        have = profile.years.get(area, profile.years.get(display))
         if have is not None:
-            add(f"{area} {have}+ р. (треба {years}+)", 2, have >= int(years))
-        elif area not in ("Flutter", "Mobile", "розробка"):
-            add(f"{area} {years}+ р.", 2, False)
+            label = stored("experience.required", display, have, years)
+            if have < int(years):
+                experience_gaps.append(label)
+            add(label, 2, have >= int(years), stored("experience.duration", display, years + "+"))
+        elif area not in ("Flutter", "Mobile", "development"):
+            add(stored("experience.duration", area, years + "+"), 2, False)
     tech_points, tech_maximum = points, maximum
     technical = round(100 * points / maximum) if len(hits) + len(verify) >= 3 else None
-    screening = (
-        language(body)
+    level, optional = (
+        language_requirement(body)
         if re.search(r"do you speak english[^?\n]{0,95}\b[ABC][12] or higher", body, re.IGNORECASE)
-        else ""
+        else ("", False)
     )
-    level = (
-        screening
-        or language(required)
-        or language(re.split(OPTIONAL, body, maxsplit=1, flags=re.IGNORECASE)[0])
-    )
-    if level[:2] in ("A1", "A2", "B1", "B2", "C1", "C2") and "бажано" not in level:
-        add(f"English {level} (профіль {profile.english})", 3, profile.english >= level)
+    if not level:
+        level, optional = language_requirement(required)
+    if not level:
+        level, optional = language_requirement(
+            re.split(OPTIONAL, body, maxsplit=1, flags=re.IGNORECASE)[0]
+        )
+    if level[:2] in ("A1", "A2", "B1", "B2", "C1", "C2") and not optional:
+        add(
+            stored("experience.english", level, profile.english),
+            3,
+            profile.english >= level,
+            "English " + level,
+        )
     extras = []
     if extra:
         extras = [
@@ -164,5 +180,15 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
                 projects.setdefault(fact.project, {})[skill] = None
     evidence = [project + " · " + ", ".join(tags) for project, tags in projects.items()]
     return Match(
-        points, maximum, hits, verify, evidence, extras, technical, tech_points, tech_maximum
+        points,
+        maximum,
+        hits,
+        verify,
+        evidence,
+        extras,
+        technical,
+        tech_points,
+        tech_maximum,
+        tuple(experience_gaps),
+        tuple(report_gaps),
     )

@@ -49,7 +49,9 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
                     tr("career.also")
                     + ", ".join(TRACKS[k].name for k in result.tracks if TRACKS[k] != track)
                 )
-        score = f"{fit.technical}%" if fit.technical is not None else tr("Замало даних")
+        score = (
+            f"{fit.technical}%" if fit.technical is not None else tr("presentation.limited_data")
+        )
         lines.append(tr("presentation.b_technical_fit_0_product_1_b", score, result.product_score))
         if row.get("points") is not None and fit.technical is not None:
             lines.append(tr("presentation.application_score_b_0_100_b", row["points"]))
@@ -62,19 +64,29 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
                 lines.append("🔎 " + escape(local(", ".join(gaps[:3]))))
         if not details and result.product:
             lines.append("✓ " + escape(local(result.product[0][:90])))
-        if not details and "Maps" in fit.verify and "картами" not in result.advice:
-            lines.append(tr("🔎 Уточнити досвід із картами"))
+        if (
+            not details
+            and "Maps" in fit.verify
+            and tr("advice.maps_experience") not in result.advice
+        ):
+            lines.append(tr("presentation.verify_maps_experience"))
     if status == "review":
-        lines.append("🗂 <b>" + escape(local(a.hidden or "") or tr("Перевірити фільтр")) + "</b>")
+        lines.append(
+            "🗂 <b>" + escape(local(a.hidden or "") or tr("presentation.check_filter")) + "</b>"
+        )
     if row["source"] in LOCATED:
         place = body.partition("\n")[0].strip()
         if place and place.casefold() != a.mode.casefold():
             lines.append("📍 " + escape(place[:160]))
     if result:
         checks = result.conditions
-        priority = [tr("низький"), tr("низький"), tr("уточнити"), tr("середній"), tr("високий")][
-            result.priority
-        ]
+        priority = [
+            tr("presentation.low"),
+            tr("presentation.low"),
+            tr("presentation.verify_2"),
+            tr("personal.medium"),
+            tr("personal.high"),
+        ][result.priority]
         lines.append("🌍 " + escape(local(checks.geo)))
         lines.append("🛂 " + escape(local(checks.authorization)))
         lines.append(
@@ -91,7 +103,7 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
         alert = (
             level in ("A1", "A2", "B1", "B2", "C1", "C2")
             and level > english
-            and "бажано" not in a.english
+            and not a.english_optional
         )
         lines.append(
             ("⚠️ " if alert else "")
@@ -110,17 +122,19 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
                 lines.extend(
                     [
                         "",
-                        tr("<b>Кар’єрна відповідність</b>"),
+                        tr("presentation.b_career_fit_b"),
                         escape(local(row["explanation"])),
-                        tr("Оцінка за описом вакансії. Пріоритет обмежує бал."),
+                        tr("presentation.based_on_the_listing_priority_caps_the"),
                     ]
                 )
             if result.highlight:
-                lines.extend(["", tr("<b>Що згадати на співбесіді</b>"), escape(result.highlight)])
+                lines.extend(
+                    ["", tr("presentation.b_interview_talking_points_b"), escape(result.highlight)]
+                )
             lines.extend(
                 [
                     "",
-                    tr("<b>Умови найму</b>"),
+                    tr("presentation.b_hiring_terms_b"),
                     escape(local(checks.salary)),
                 ]
             )
@@ -132,9 +146,9 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
                 lines.append(
                     tr("presentation.from_listing") + escape(" · ".join(checks.evidence)[:160])
                 )
-            lines.extend(["", tr("<b>Продукт і галузь</b>")])
+            lines.extend(["", tr("presentation.b_product_and_industry_b")])
             if not result.product and not result.missing:
-                lines.append(tr("Явних продуктових критеріїв не знайдено."))
+                lines.append(tr("presentation.no_clear_product_criteria_found"))
             lines.extend("✓ " + escape(local(x[:95])) for x in result.product)
             if result.missing:
                 lines.append(
@@ -153,13 +167,13 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
                 ]
             )
             for label, items in [
-                (tr("Збігається"), [s for s in fit.hits if not s.startswith("English")]),
+                (tr("presentation.matches"), [s for s in fit.hits if not s.startswith("English")]),
                 (
-                    tr("У профілі не підтверджено"),
+                    tr("presentation.unconfirmed_in_profile"),
                     [s for s in fit.verify if not s.startswith("English")],
                 ),
-                (tr("Додаткові плюси без балів"), fit.extras),
-                (tr("З проєктів"), fit.evidence[:3]),
+                (tr("presentation.optional_unscored"), fit.extras),
+                (tr("presentation.project_evidence"), fit.evidence[:3]),
             ]:
                 if items:
                     lines.append(
@@ -175,28 +189,33 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
         if "sources" in row and "," in row["sources"]:
             lines.append(
                 tr("presentation.sources")
-                + ", ".join(dict.fromkeys(NAMES[x] for x in row["sources"].split(",")))
+                + ", ".join(dict.fromkeys(tr(NAMES[x]) for x in row["sources"].split(",")))
             )
         if a.pay_note:
             lines.append(escape(local(a.pay_note)))
         if a.evidence:
             lines.append(tr("presentation.text_match") + escape(a.evidence))
         if not result and not a.geo and row["source"] not in LOCATED:
-            lines.append(tr("Країни найму не визначені."))
+            lines.append(tr("presentation.hiring_countries_unknown"))
         if len("\n".join(lines)) < 3300:
-            lines.extend(["", tr("<b>З оголошення</b>"), escape(excerpt(body))])
+            lines.extend(["", tr("presentation.b_from_the_posting_b"), escape(excerpt(body))])
 
     def button(label, action):
         return Button(label, callback_data=f"{action}:{jid}")
 
     url = canonical(row["url"])
-    links = [button(tr("Згорнути") if details else tr("Деталі"), "brief" if details else "detail")]
+    links = [
+        button(
+            tr("presentation.collapse") if details else tr("presentation.details"),
+            "brief" if details else "detail",
+        )
+    ]
     if url:
-        links.insert(0, Button(tr("Відкрити ↗"), url=url))
+        links.insert(0, Button(tr("presentation.open"), url=url))
     actions = {
-        "new": [button(tr("⭐ Зберегти"), "save"), button(tr("Пропустити"), "skip")],
-        "review": [button(tr("↩ Повернути"), "restore")],
-        "saved": [button(tr("Прибрати зі збережених"), "remove")],
+        "new": [button(tr("presentation.save"), "save"), button(tr("presentation.skip"), "skip")],
+        "review": [button(tr("presentation.restore"), "restore")],
+        "saved": [button(tr("presentation.remove_from_saved"), "remove")],
         "skipped": [],
     }[status]
     rows = [links, actions] if actions else [links]
@@ -204,8 +223,8 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
         rows.append([button(tr("sem.deep"), "deep"), button(tr("sem.similar"), "similar")])
         rows.append(
             [
-                button(tr("📄 Підготувати відгук"), "draft"),
-                button(tr("✨ Версія Claude"), "rewrite"),
+                button(tr("presentation.prepare_application"), "draft"),
+                button(tr("presentation.claude_draft"), "rewrite"),
             ]
         )
     return "\n".join(lines), Keyboard(rows)

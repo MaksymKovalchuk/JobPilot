@@ -2,7 +2,7 @@ from .advice import review
 from .app import database, read
 from .boards import LOCATED, identity
 from .feeds import rank
-from .i18n import tr
+from .i18n import storage_locale, tr
 from .insights import analyse, fx
 from .personal import measure, record, rerank
 
@@ -18,6 +18,7 @@ def flag(home, name, value=None):
         return c.exec_driver_sql("select value from settings where name=?", (name,)).scalar()
 
 
+@storage_locale()
 def classify(q, jid, post, prefs, rate, profile):
     place = post.body.partition("\n")[0][:160] if post.source in LOCATED else ""
     a = analyse(post.title, post.body, prefs, rate, place=place)
@@ -25,7 +26,7 @@ def classify(q, jid, post, prefs, rate, profile):
     measure(q, jid, post, a, result)
     if q("select 1 from events where job_id=? and kind='restored'", (jid,)).scalar():
         return
-    status = "review" if a.hidden or not rank(post, prefs) else "new"
+    status = "review" if a.filter_reason or not rank(post, prefs) else "new"
     q("update jobs set status=? where id=? and status in ('new','review')", (status, jid))
     return status
 
@@ -220,7 +221,10 @@ def gaps(home):
         counts.update(dict.fromkeys(result.match.verify + result.missing, 1))
     return (
         tr("queue.unconfirmed_requirements_sample_0_jobs", len(rows))
-        + ("\n".join(f"{k} — {v}" for k, v in counts.most_common(10)) or tr("Збігів не знайдено."))
+        + (
+            "\n".join(f"{k} — {v}" for k, v in counts.most_common(10))
+            or tr("queue.no_matches_found")
+        )
         + tr("queue.confirm_what_you_have_done_and_can_support_wit")
     )
 

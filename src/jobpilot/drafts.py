@@ -17,7 +17,7 @@ from .queue import lookup
 def safe_dir(folder):
     folder.mkdir(mode=0o700, exist_ok=True)
     if folder.is_symlink() or folder.stat().st_mode & 0o077:
-        raise ValueError("Перевір права доступу до каталогу.")
+        raise ValueError(tr("drafts.check_directory_permissions"))
 
 
 def write(folder, name, data):
@@ -31,10 +31,10 @@ def write(folder, name, data):
 def prepare(home, jid, *, claude=False, version=None, verify_only=False):
     row = lookup(home, jid)
     if not row or row["status"] not in ("new", "saved"):
-        raise ValueError("Відкрий актуальну або збережену вакансію.")
+        raise ValueError(tr("drafts.open_an_active_or_saved_job"))
     path = home / "resume.json"
     if not path.exists() or path.is_symlink() or path.stat().st_mode & 0o077:
-        raise ValueError("Потрібне локальне джерело фактів resume.json з правами 600.")
+        raise ValueError(tr("drafts.local_resume_json_required_with_permissions_600"))
     catalog = Catalog.model_validate_json(path.read_bytes())
     profile, _ = read(home)
     if any(
@@ -70,11 +70,11 @@ def prepare(home, jid, *, claude=False, version=None, verify_only=False):
             )
         )
     ):
-        raise ValueError("Неповний каталог фактів.")
+        raise ValueError(tr("drafts.incomplete_fact_file"))
     if profile.english not in catalog.facts["english"].text:
-        raise ValueError("Перевір рівень англійської.")
+        raise ValueError(tr("drafts.verify_english_level"))
     if catalog.facts["name"].text != profile.name:
-        raise ValueError("Ім’я у профілі й резюме відрізняється.")
+        raise ValueError(tr("drafts.profile_and_resume_names_differ"))
     base = home / "drafts"
     if base.is_symlink():
         raise ValueError("invalid drafts folder")
@@ -142,11 +142,11 @@ def owner_answers(folder, pack):
 
 def respond(home, key, number, text):
     if not re.fullmatch(r"[1-9]\d{0,13}-[a-f0-9]{12}", key) or not text.strip() or len(text) > 900:
-        raise ValueError("Некоректний номер або текст відповіді.")
+        raise ValueError(tr("drafts.invalid_answer_number_or_text"))
     jid = int(key.split("-")[0])
     folder, pack = prepare(home, jid, version=key)
     if key != folder.name or not 1 <= number <= len(pack["questions"]):
-        raise ValueError("Пакет змінився. Відкрий нову чернетку.")
+        raise ValueError(tr("drafts.package_changed_open_a_new_draft"))
     response = {
         "id": f"owner-{key}-{number}",
         "source": key,
@@ -172,16 +172,16 @@ def preview(folder, pack):
     total = covered + len(ats["missing"])
     lines = [
         tr("drafts.draft") + pack["job"]["title"][:130],
-        tr("PDF · текст і порядок читання перевірено"),
+        tr("drafts.pdf_text_and_reading_order_verified"),
         tr("drafts.format")
         + ", ".join(("✓ " if v else "✗ ") + k for k, v in ats["checks"].items()),
         tr("drafts.key_requirements_in_cv_0_1", covered, total)
         if total
-        else tr("Недостатньо вимог для порівняння"),
+        else tr("drafts.too_few_requirements_to_compare"),
     ]
     if ats["missing"]:
         lines.append(tr("drafts.missing_from_cv") + ", ".join(ats["missing"]))
-    lines += ["", tr("Супровідний лист"), pack["letter_text"]]
+    lines += ["", tr("drafts.cover_letter"), pack["letter_text"]]
     if pack.get("editor"):
         lines[0] = "Claude · " + pack["editor"]["topic"] + "\n" + lines[0]
     lines.append(tr("drafts.code") + folder.name)

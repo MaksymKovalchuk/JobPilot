@@ -8,14 +8,21 @@ from telegram.error import TelegramError
 from . import applications as app
 from .browser import destination
 from .greenhouse import endpoint
-from .i18n import tr
+from .i18n import persisted, tr
 from .review_ui import deadline, send
+
+
+def pending_label(field):
+    # Employer labels can coincide with valid message IDs.
+    if isinstance(field, dict):
+        return field["employer_label"]
+    return persisted(field, namespace="greenhouse.")
 
 
 def keyboard(key, buttons):
     return Keyboard(
         [[Button(text, callback_data=f"{verb}:{key}")] for text, verb in buttons]
-        + [[Button(tr("Скасувати подачу"), callback_data="stop:" + key)]]
+        + [[Button(tr("application_ui.cancel_submission"), callback_data="stop:" + key)]]
     )
 
 
@@ -37,7 +44,10 @@ async def preview(home, bot, owner, token):
         owner,
         header
         + "\n\n"
-        + (tr(plan["reason"]) or tr("Greenhouse · форму звірено. Дані кандидата не передано.")),
+        + (
+            persisted(plan["reason"])
+            or tr("application_ui.greenhouse_form_verified_no_candidate_data_sent")
+        ),
     )
     fields = [
         f"{plan['labels'][name][:130]} [{name}]\n{value}" for name, value in plan["fields"].items()
@@ -45,12 +55,14 @@ async def preview(home, bot, owner, token):
     if not fields:
         fields = [f"{q}\n{v}" for _, q, v in job["fields"]]
     if plan["pending"]:
-        fields += [tr("application_ui.check_on_the_website") + tr(s) for s in plan["pending"]]
-    block = tr("Підготовлені поля")
+        fields += [
+            tr("application_ui.check_on_the_website") + pending_label(s) for s in plan["pending"]
+        ]
+    block = tr("application_ui.prepared_fields")
     for field in fields:
         if len((block + field).encode("utf-16-le")) > 7500:
             await send(bot, owner, block)
-            block = tr("Продовження")
+            block = tr("application_ui.continued")
         block += "\n\n" + field
     await send(bot, owner, block)
     if plan["reason"]:
@@ -61,7 +73,7 @@ async def preview(home, bot, owner, token):
             extra = [
                 [
                     Button(
-                        tr("Автозаповнення дозволене · відкрити Chrome"),
+                        tr("application_ui.autofill_permitted_open_chrome"),
                         callback_data="inspect:" + key,
                     )
                 ]
@@ -80,9 +92,13 @@ async def preview(home, bot, owner, token):
             Keyboard(
                 [
                     *extra,
-                    [Button(tr("Відкрити вакансію ↗"), url=job["url"])],
-                    [Button(tr("Я подав вручну"), callback_data="reported:" + key)],
-                    [Button(tr("Скасувати"), callback_data="stop:" + key)],
+                    [Button(tr("application_ui.open_listing"), url=job["url"])],
+                    [
+                        Button(
+                            tr("application_ui.i_applied_manually"), callback_data="reported:" + key
+                        )
+                    ],
+                    [Button(tr("application_ui.cancel"), callback_data="stop:" + key)],
                 ]
             ),
         )
@@ -98,7 +114,7 @@ async def preview(home, bot, owner, token):
                 files,
                 deadline(row["expires"]),
             ),
-            keyboard(key, [(tr("Дозволяю передачу даних"), "grant")]),
+            keyboard(key, [(tr("application_ui.allow_data_transfer"), "grant")]),
         )
 
 
@@ -115,7 +131,7 @@ async def callback(home, bot, owner, cb, verb, key):
             state = await asyncio.to_thread(app.dispatch, home, owner, key)
         else:
             state, job, plan, expires = await asyncio.to_thread(app.advance, home, owner, key, verb)
-            if state == "ready":
+            if state == app.ApplicationState.READY:
                 await send(
                     bot,
                     owner,
@@ -127,14 +143,14 @@ async def callback(home, bot, owner, cb, verb, key):
                         len(plan["fields"]),
                         deadline(expires),
                     ),
-                    keyboard(key, [(tr("Надіслати заявку зараз"), "submit")]),
+                    keyboard(key, [(tr("application_ui.send_application_now"), "submit")]),
                 )
                 return
         await send(bot, owner, tr(app.STATUS[state]) + " · /applications")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, httpx.HTTPError) as exc:
         text = {
-            "locked": tr("Заявка вже зафіксована або потребує звірки. Повтор заблоковано."),
-            "schema": tr("Форма змінилася. Переглянь її повторно через /approvals."),
-            "no key": tr("Немає доступу до API. Відкрий форму повторно для ручної подачі."),
-        }.get(str(exc), tr("Дія неактуальна або форму неможливо звірити. Перевір /approvals."))
+            "locked": tr("application_ui.submission_already_recorded_or_needs_verification_retry"),
+            "schema": tr("application_ui.form_changed_review_it_again_in_approvals"),
+            "no key": tr("application_ui.api_unavailable_reopen_the_form_for_manual"),
+        }.get(str(exc), tr("application_ui.action_expired_or_form_unavailable_see_approvals"))
         await send(bot, owner, text + tr("application_ui.status_applications"))

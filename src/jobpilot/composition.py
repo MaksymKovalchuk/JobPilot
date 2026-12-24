@@ -6,6 +6,7 @@ from pydantic import Field
 
 from . import editor
 from .advice import DOMAINS, PRODUCT
+from .i18n import tr
 from .matching import evaluate, groups, sections
 from .profile import Strict
 
@@ -67,7 +68,7 @@ def compose(catalog, row, profile, edit=None):
 
     def use(key, section, variant="text"):
         if key not in facts:
-            raise ValueError("Потрібен підтверджений факт · " + key)
+            raise ValueError(tr("composition.verified_fact_needed") + " " + key)
         fact = facts[key]
         variant = variant if getattr(fact, variant) else "text"
         text = getattr(fact, variant)
@@ -105,7 +106,7 @@ def compose(catalog, row, profile, edit=None):
     for role in catalog.roles:
         for key in [role.heading, *role.items]:
             if key not in facts:
-                raise ValueError("Відсутній факт досвіду · " + key)
+                raise ValueError(tr("composition.missing_experience_evidence") + " " + key)
     summaries = [k for k in facts if k == "summary" or k.startswith("summary_")]
     chosen = ranked(summaries)[0] if summaries else "summary"
     leads = ranked(

@@ -17,7 +17,7 @@ NAMES = {
     "remotive": "Remotive",
     "dou": "DOU",
     "djinni": "Djinni",
-    "alert": "Імпорт",
+    "alert": "source.imported",
     "greenhouse": "Greenhouse",
     "ashby": "Ashby",
     "lever": "Lever",
@@ -262,7 +262,7 @@ def alert(text, prefs, embedded=()):
     links = {canonical(x.rstrip(".,);]")) for x in [*re.findall(URL, text), *embedded]}
     links.discard("")
     if len(links) > 1:
-        raise ValueError("Одна вакансія на повідомлення. Розділи добірку.")
+        raise ValueError("boards.send_one_listing_per_message")
     url = next(iter(links), "")
     text = re.sub(
         r"(?im)^[ \t>*]*(?:from:|to:|cc:|bcc:|reply-to:|sent:|date:|intended for |unsubscribe|від:|кому:|this email was intended for ).*$",
@@ -283,6 +283,4 @@ def alert(text, prefs, embedded=()):
         post = Post("alert", key, url, title, None, body)
         if rank(post, prefs) and len(body) >= 15:
             return post
-    raise ValueError(
-        "Додай назву позиції на початку й текст вакансії. Саме посилання я не відкриваю."
-    )
+    raise ValueError("boards.start_with_the_job_title_and_include")

@@ -111,3 +111,7 @@ The bot runs weekly maintenance while active. Use /storage for disk usage and pr
 Use Start → Search → Search by meaning, or try `/find building payment apps`. Select **Similar** on a current or saved card. The shortlist and daily digest share the same ranking. Existing eligibility and approval rules still apply.
 
 Optional setup on macOS with Python 3.13 uses `.venv/bin/python scripts/install_semantic.py`. It installs the multilingual MiniLM encoder in a separate environment and verifies the downloaded files. Inference runs locally. See [how ranking works](docs/guide-en.md#semantic-search).
+
+## Localization
+
+Telegram and the CLI share [English](src/jobpilot/locales/en.json) and [Ukrainian](src/jobpilot/locales/uk.json) catalogs. The [localization guide](docs/localization.md) explains how to add a message, preserve historical records and run the same checks as CI.

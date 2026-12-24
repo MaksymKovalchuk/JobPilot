@@ -38,37 +38,37 @@ from .profile_ui import profile_text
 from .queue import cards, decide, flag, gaps, grouped, ingest, lookup, reclassify, transition
 
 COMMANDS = {
-    "start": "Меню",
+    "start": "navigation.home",
     "find": "menu.find",
     "language": "lang",
     "daily": "reports.cmd_daily",
     "weekly": "reports.cmd_weekly",
     "tracks": "reports.cmd_tracks",
     "skills": "reports.cmd_skills",
-    "top": "Моя добірка до 5 вакансій",
+    "top": "bot.my_top_five_jobs",
     "tuning": "reports.cmd_tuning",
-    "sources": "Джерела вакансій",
-    "add": "Імпорт оголошення",
-    "scan": "Оновити стрічки",
-    "jobs": "Усі нерозглянуті",
-    "hidden": "Відсіяні з поясненнями",
-    "saved": "Збережені",
-    "draft": "Відкрити чернетку за кодом",
-    "applications": "Заявки, етапи та нагадування",
+    "sources": "bot.job_sources",
+    "add": "bot.import_a_listing",
+    "scan": "bot.refresh_feeds",
+    "jobs": "bot.all_unreviewed_jobs",
+    "hidden": "bot.filtered_jobs_and_reasons",
+    "saved": "bot.saved",
+    "draft": "bot.open_draft_by_code",
+    "applications": "bot.applications_stages_and_reminders",
     "storage": "storage.cmd",
     "cleanup": "storage.cleanup",
     "health": "storage.health",
-    "stats": "Статистика пошуку й витрат",
-    "approvals": "Пакети й відкликання згоди",
-    "review": "Фінальний перегляд із PDF у чаті",
-    "edit": "Змінити поля або лист пакета",
-    "answer": "Уточнення до чернетки",
-    "gaps": "Що уточнити в профілі",
-    "profile": "Параметри пошуку",
-    "schedule": "Частота автооновлення",
-    "pause": "Пауза автооновлення",
-    "resume": "Увімкнути автооновлення",
-    "status": "Стан бота",
+    "stats": "bot.search_and_cost_statistics",
+    "approvals": "bot.packages_and_approval_management",
+    "review": "bot.final_review_with_pdfs_in_chat",
+    "edit": "bot.edit_package_fields_or_letter",
+    "answer": "bot.answer_a_draft_question",
+    "gaps": "bot.profile_gaps_to_verify",
+    "profile": "bot.search_preferences",
+    "schedule": "bot.update_frequency",
+    "pause": "bot.pause_updates",
+    "resume": "bot.resume_updates",
+    "status": "bot.bot_status",
 }
 
 
@@ -117,7 +117,7 @@ def interval(home):
 
 
 def frequency(minutes):
-    return {720: tr("кожні 12 год"), 1440: tr("кожні 24 год")}.get(
+    return {720: tr("bot.every_12_hours"), 1440: tr("bot.every_24_hours")}.get(
         minutes, tr("bot.every_0_min", minutes)
     )
 
@@ -206,22 +206,24 @@ class Pilot:
         if len(rows) > 5 and status != "pending":
             await bot.send_message(
                 chat_id=int(self.owner),
-                text=tr("Наступна сторінка"),
+                text=tr("bot.next_page"),
                 reply_markup=Keyboard(
-                    [[Button(tr("Далі"), callback_data=f"{status}:{rows[4]['id']}")]]
+                    [[Button(tr("navigation.next"), callback_data=f"{status}:{rows[4]['id']}")]]
                 ),
             )
         if not rows and status != "pending":
-            await bot.send_message(chat_id=int(self.owner), text=tr("Тут поки порожньо."))
+            await bot.send_message(chat_id=int(self.owner), text=tr("bot.nothing_here_yet"))
         if status == "pending" and len(rows) > 5:
-            await bot.send_message(chat_id=int(self.owner), text=tr("Більше вакансій у /jobs"))
+            await bot.send_message(chat_id=int(self.owner), text=tr("bot.more_listings_in_jobs"))
 
     async def refresh(self, bot, manual=False):
         if not self.owner or (not manual and flag(self.home, "paused") == "1"):
             return
         if self.lock.locked():
             if manual:
-                await bot.send_message(chat_id=int(self.owner), text=tr("Оновлення вже триває."))
+                await bot.send_message(
+                    chat_id=int(self.owner), text=tr("bot.update_already_in_progress")
+                )
             return
         async with self.lock:
             if not manual:
@@ -264,11 +266,7 @@ class Pilot:
             parts = text.split(maxsplit=1)
             text = parts[1] if len(parts) > 1 else ""
         if not text:
-            await msg.reply_text(
-                tr(
-                    "Перешли текст одного оголошення або надішли /add, назву та опис одним повідомленням. Можна додати прямий лінк. Прибери приватні дані."
-                )
-            )
+            await msg.reply_text(tr("bot.forward_a_listing_or_send_add_with"))
             return
         embedded = [e.url for e in (msg.entities or msg.caption_entities or ()) if e.url]
         try:
@@ -288,10 +286,10 @@ class Pilot:
                 "new": "/jobs",
                 "saved": "/saved",
                 "review": "/hidden",
-                "skipped": tr("пропущених"),
+                "skipped": tr("bot.skipped"),
             }
             await msg.reply_text(
-                tr("bot.already_in") + dest[row["status"]] + tr(". Повторно не додаю.")
+                tr("bot.already_in") + dest[row["status"]] + tr("bot.skipping_duplicate")
             )
             return
         await self.show(context.bot, row["status"], single=row)
@@ -368,7 +366,7 @@ class Pilot:
                         [
                             [
                                 Button("English", callback_data="lang:en"),
-                                Button("Українська", callback_data="lang:uk"),
+                                Button(tr("language.uk"), callback_data="lang:uk"),
                             ]
                         ]
                     ),
@@ -382,7 +380,7 @@ class Pilot:
                 title += "\n🌐 /language"
             await msg.reply_text(title, reply_markup=keyboard)
             if unpaired:
-                print(tr("Telegram підключено. Залиш це вікно відкритим."), flush=True)
+                print(tr("bot.telegram_connected_keep_this_window_open"), flush=True)
                 await self.show(context.bot)
             return
         if cmd in ("/storage", "/cleanup", "/health"):
@@ -410,7 +408,9 @@ class Pilot:
         elif cmd in ("/pause", "/resume"):
             flag(home, "paused", "1" if cmd == "/pause" else "0")
             await msg.reply_text(
-                tr("Автопошук призупинено.") if cmd == "/pause" else tr("Автопошук увімкнено.")
+                tr("bot.automatic_search_paused")
+                if cmd == "/pause"
+                else tr("bot.automatic_search_enabled")
             )
         elif cmd == "/schedule":
             await msg.reply_text(
@@ -437,18 +437,14 @@ class Pilot:
             )
         elif cmd == "/draft":
             if len(args) != 1:
-                await msg.reply_text(tr("Вкажи код із перегляду, наприклад /draft 12-abcdef123456"))
+                await msg.reply_text(tr("bot.enter_a_preview_code_e_g_draft"))
                 return
             version = args[0]
             try:
                 jid = int(version.split("-")[0])
                 folder, pack = await asyncio.to_thread(prepare, home, jid, version=version)
             except (OSError, ValueError, KeyError, OverflowError):
-                await msg.reply_text(
-                    tr(
-                        "Не знайдено актуального пакета. Підготуй його знову через /jobs або /saved."
-                    )
-                )
+                await msg.reply_text(tr("bot.no_current_package_found_prepare_it_again"))
                 return
             await self.show_package(context.bot, folder, pack)
         elif cmd == "/applications":
@@ -465,16 +461,12 @@ class Pilot:
                 or not parts[2].isdigit()
                 or len(parts[2]) > 4
             ):
-                await msg.reply_text(
-                    tr("Підготуй відгук у /jobs. Потім /answer код_пакета номер текст")
-                )
+                await msg.reply_text(tr("bot.prepare_an_application_in_jobs_then_use"))
                 return
             try:
                 await asyncio.to_thread(respond, home, parts[1], int(parts[2]), parts[3])
             except (ValueError, OSError, KeyError):
-                await msg.reply_text(
-                    tr("Перевір код і номер питання в актуальній чернетці. До 900 символів.")
-                )
+                await msg.reply_text(tr("bot.check_the_draft_code_and_question_number"))
                 return
             await msg.reply_text(tr("bot.saved_for_this_draft_only_approve_again_before", parts[1]))
         elif cmd == "/gaps":
@@ -483,11 +475,11 @@ class Pilot:
             profile, p = read(home)
             await msg.reply_text(profile_text(profile, p))
         elif cmd == "/status":
-            state = tr("Пауза") if flag(home, "paused") == "1" else tr("Активний")
+            state = tr("bot.paused") if flag(home, "paused") == "1" else tr("bot.active")
             state += " · " + (
-                tr("автозапуск macOS")
+                tr("bot.macos_autostart")
                 if os.getenv("JOBPILOT_AGENT") == "1"
-                else tr("ручний запуск")
+                else tr("bot.manual_start")
             )
             with database(home, True) as c:
                 counts = dict(
@@ -504,7 +496,7 @@ class Pilot:
                     counts.get("saved", 0),
                     counts.get("review", 0),
                 )
-                + (local(flag(home, "scan") or "") or tr("Очікую першого сканування"))
+                + (local(flag(home, "scan") or "") or tr("bot.waiting_for_first_scan"))
             )
 
     async def show_package(self, bot, folder, pack):
@@ -517,11 +509,11 @@ class Pilot:
                 [
                     [
                         Button("CV · PDF", callback_data=f"cv:{folder.name}"),
-                        Button(tr("Лист · PDF"), callback_data=f"letter:{folder.name}"),
+                        Button(tr("bot.letter_pdf"), callback_data=f"letter:{folder.name}"),
                     ],
                     [
                         Button(
-                            tr("Перевірити пакет і PDF у чаті"),
+                            tr("bot.review_package_and_pdfs_in_chat"),
                             callback_data=f"final:{folder.name}",
                         )
                     ],
@@ -537,7 +529,7 @@ class Pilot:
                 await review_ui.send(
                     bot,
                     self.owner,
-                    tr("Вакансія змінилась або недоступна. Відкрий /jobs чи /saved."),
+                    tr("bot.job_changed_or_unavailable_open_jobs_or"),
                 )
                 return
             if flag(self.home, "owner") != str(self.owner):
@@ -552,7 +544,7 @@ class Pilot:
                 bot,
                 self.owner,
                 block.strip(),
-                Keyboard([[Button(tr("Відкрити картку"), callback_data=f"variant:{jid}")]]),
+                Keyboard([[Button(tr("bot.open_job_card"), callback_data=f"variant:{jid}")]]),
             )
         finally:
             self.analyzing = False
@@ -622,7 +614,7 @@ class Pilot:
         if action in ("cv", "letter"):
             key = key.partition("-")[0]
         if not key.isascii() or not key.isdigit() or len(key) > 15:
-            await cb.answer(tr("Некоректна дія"))
+            await cb.answer(tr("bot.invalid_action"))
             return
         if action == "similar":
             await cb.answer()
@@ -630,14 +622,14 @@ class Pilot:
             return
         if action == "deep":
             if self.analyzing:
-                await cb.answer(tr("Аналіз уже триває. Зачекай на результат."))
+                await cb.answer(tr("bot.analysis_in_progress_please_wait"))
                 return
-            await cb.answer(tr("Аналізую вимоги. Результат надійде сюди."))
+            await cb.answer(tr("bot.analyzing_requirements_results_will_appear_here"))
             self.analyzing = True
             context.application.create_task(self.analyze(context.bot, int(key)))
             return
         if action in ("draft", "rewrite", "cv", "letter"):
-            await cb.answer(tr("Готую чернетку…"))
+            await cb.answer(tr("bot.preparing_draft"))
             try:
                 folder, pack = await asyncio.to_thread(
                     prepare,
@@ -650,16 +642,12 @@ class Pilot:
                 if action == "rewrite":
                     await context.bot.send_message(
                         chat_id=int(self.owner),
-                        text=tr(
-                            "Claude недоступний або текст не пройшов перевірку. Локальна версія доступна через «Підготувати відгук»."
-                        ),
+                        text=tr("bot.claude_unavailable_or_output_failed_validation_use"),
                     )
                     return
                 await context.bot.send_message(
                     chat_id=int(self.owner),
-                    text=tr(
-                        "Не вдалося підготувати пакет. Перевір статус вакансії, каталог фактів та PDF."
-                    ),
+                    text=tr("bot.could_not_prepare_the_package_check_job"),
                 )
                 return
             if action in ("draft", "rewrite"):
@@ -667,7 +655,7 @@ class Pilot:
             elif folder.name != version:
                 await context.bot.send_message(
                     chat_id=int(self.owner),
-                    text=tr("Пакет змінився. Відкрий новий перегляд через /jobs або /saved."),
+                    text=tr("bot.package_changed_open_a_fresh_preview_via"),
                 )
             else:
                 await context.bot.send_document(
@@ -679,8 +667,12 @@ class Pilot:
             return
         if action == "schedule" and key in ("0", "720", "1440"):
             flag(self.home, "schedule", key)
-            await cb.answer(tr("Збережено"))
-            state = tr("Пауза") if flag(self.home, "paused") == "1" else tr("Автопошук")
+            await cb.answer(tr("bot.saved_2"))
+            state = (
+                tr("bot.paused")
+                if flag(self.home, "paused") == "1"
+                else tr("bot.automatic_search_2")
+            )
             await cb.edit_message_text(
                 state + " · " + frequency(interval(self.home)) + tr("bot.change_schedule")
             )
@@ -690,7 +682,7 @@ class Pilot:
                 (r for r in grouped(self.home, "top", 2147483647) if r["id"] == int(key)), None
             )
             if not selected:
-                await cb.answer(tr("Добірка змінилася. Відкрий /top"))
+                await cb.answer(tr("bot.shortlist_changed_open_top"))
                 return
             await cb.answer()
             await self.show(context.bot, "new", single=selected)
@@ -698,7 +690,7 @@ class Pilot:
         if action == "variant":
             row = lookup(self.home, int(key))
             if not row:
-                await cb.answer(tr("Вакансію не знайдено"))
+                await cb.answer(tr("bot.job_not_found"))
                 return
             await cb.answer()
             await self.show(context.bot, row["status"], single=row)
@@ -706,13 +698,13 @@ class Pilot:
         if action in ("detail", "brief", "restore"):
             jid = int(key)
             if action == "restore" and not decide(self.home, jid, "new", "review"):
-                await cb.answer(tr("Уже опрацьовано"))
+                await cb.answer(tr("bot.already_processed"))
                 return
             row = lookup(self.home, jid)
             if not row:
-                await cb.answer(tr("Вакансію не знайдено"))
+                await cb.answer(tr("bot.job_not_found"))
                 return
-            await cb.answer(tr("Повернуто до /jobs") if action == "restore" else None)
+            await cb.answer(tr("bot.returned_to_jobs") if action == "restore" else None)
             profile, prefs = read(self.home)
             text, markup = card(
                 row,
@@ -743,17 +735,17 @@ class Pilot:
             await self.show(context.bot, action, int(key))
             return
         if action not in ("save", "skip", "remove"):
-            await cb.answer(tr("Невідома дія"))
+            await cb.answer(tr("bot.unknown_action"))
             return
         status = "saved" if action == "save" else "skipped"
         if not decide(self.home, int(key), status, "saved" if action == "remove" else "new"):
-            await cb.answer(tr("Уже опрацьовано"))
+            await cb.answer(tr("bot.already_processed"))
             return
         if action == "skip" and flag(self.home, "learning") != "0":
-            await cb.answer(tr("Пропущено. За бажанням вибери причину."))
+            await cb.answer(tr("bot.skipped_you_can_select_a_reason"))
             await cb.edit_message_reply_markup(reply_markup=shortlist.skip_buttons(int(key)))
             return
-        await cb.answer(tr("Збережено") if status == "saved" else tr("Прибрано"))
+        await cb.answer(tr("bot.saved_2") if status == "saved" else tr("bot.removed"))
         await cb.edit_message_reply_markup(reply_markup=None)
 
 
@@ -785,7 +777,7 @@ def run(home, setup=False):
             c.commit()
         if stuck and pilot.owner:
             await app.bot.send_message(
-                chat_id=int(pilot.owner), text=tr("Попередню доставку перервано. Перевір /jobs.")
+                chat_id=int(pilot.owner), text=tr("bot.previous_delivery_interrupted_check_jobs")
             )
         await app.bot.set_my_commands(commands())
         flag(home, "telegram_ready", str(os.getpid()))
@@ -801,7 +793,7 @@ def run(home, setup=False):
             )
         else:
             print(
-                tr("JobPilot працює. Відкрий @")
+                tr("bot.jobpilot_is_running_open")
                 + app.bot.username
                 + tr("bot.in_telegram_stop_with_ctrl_c"),
                 flush=True,
@@ -824,7 +816,7 @@ def run(home, setup=False):
 
     async def error(update, context):
         print(
-            "Telegram: " + type(context.error).__name__ + tr(". Перевір мережу та /jobs."),
+            "Telegram: " + type(context.error).__name__ + tr("bot.check_the_network_and_jobs"),
             flush=True,
         )
 

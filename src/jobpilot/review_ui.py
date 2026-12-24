@@ -44,17 +44,11 @@ async def show(home, bot, owner, version):
             "missing recipient": tr(
                 "review_ui.set_the_employer_via_edit_0_company_company_na", version, version
             ),
-            "missing listing": tr(
-                "Немає перевіреного посилання на оголошення. Підтвердження недоступне."
-            ),
-            "already approved": tr(
-                "Цей пакет уже погоджено. Переглянути або відкликати — /approvals"
-            ),
+            "missing listing": tr("review_ui.no_verified_job_link_approval_unavailable"),
+            "already approved": tr("review_ui.package_already_approved_review_or_revoke_via"),
         }.get(
             str(exc),
-            tr(
-                "Пакет неактуальний або файли змінилися. Відкрий /jobs чи /saved та підготуй новий перегляд."
-            ),
+            tr("review_ui.package_expired_or_files_changed_create_a"),
         )
         await send(bot, owner, reason)
         return
@@ -88,10 +82,10 @@ async def show(home, bot, owner, version):
             )
         keyboard = Keyboard(
             [
-                [Button(tr("✅ Підтвердити пакет"), callback_data="approve:" + token)],
+                [Button(tr("review_ui.approve_package"), callback_data="approve:" + token)],
                 [
-                    Button(tr("✏️ Редагувати"), callback_data="revise:" + token),
-                    Button(tr("Скасувати"), callback_data="cancel:" + token),
+                    Button(tr("review_ui.edit"), callback_data="revise:" + token),
+                    Button(tr("application_ui.cancel"), callback_data="cancel:" + token),
                 ],
             ]
         )
@@ -113,18 +107,18 @@ async def show(home, bot, owner, version):
         await asyncio.to_thread(approvals.decide, home, owner, token, "unknown")
         raise
     if not await asyncio.to_thread(approvals.delivered, home, owner, token):
-        await send(bot, owner, tr("Пакет змінився під час перегляду. Перевір /approvals."))
+        await send(bot, owner, tr("review_ui.package_changed_during_review_check_approvals"))
 
 
 async def action(home, bot, owner, cb, verb, key):
     if verb == "final":
-        await cb.answer(tr("Готую фінальний перегляд"))
+        await cb.answer(tr("review_ui.preparing_final_preview"))
         await show(home, bot, owner, key)
         return
     try:
         state, version, changed = await asyncio.to_thread(approvals.decide, home, owner, key, verb)
     except ValueError:
-        await cb.answer(tr("Невідома версія"))
+        await cb.answer(tr("review_ui.unknown_version"))
         return
     try:
         await cb.answer(tr(approvals.LABELS[state]))
@@ -143,8 +137,8 @@ async def action(home, bot, owner, cb, verb, key):
             tr("review_ui.package_0_approved_locally_nothing_submitted_s", version),
             Keyboard(
                 [
-                    [Button(tr("Перевірити форму · PDF у чаті"), callback_data="form:" + key)],
-                    [Button(tr("Відкликати згоду"), callback_data="cancel:" + key)],
+                    [Button(tr("review_ui.check_form_pdfs_in_chat"), callback_data="form:" + key)],
+                    [Button(tr("review_ui.revoke_approval"), callback_data="cancel:" + key)],
                 ]
             ),
         )
@@ -165,9 +159,9 @@ async def command(home, bot, owner, cmd, text):
     if cmd == "/approvals":
         records = await asyncio.to_thread(approvals.history, home, owner)
         lines = (
-            [tr("Останні пакети · лише локальне погодження")]
+            [tr("review_ui.recent_packages_local_approval_only")]
             if records
-            else [tr("Пакетів ще немає. Почни з /jobs.")]
+            else [tr("review_ui.no_packages_yet_start_with_jobs")]
         )
         buttons = []
         for token, state, version, company, title, expires, mark in records:
@@ -192,9 +186,7 @@ async def command(home, bot, owner, cmd, text):
             await send(
                 bot,
                 owner,
-                tr(
-                    "Зміну не збережено. Перевір код і поле. Лист до 1800 символів, відповідь до 900. Назву з оголошення змінити не можна."
-                ),
+                tr("review_ui.edit_failed_check_code_and_field_letter"),
             )
             return
         await send(
@@ -206,7 +198,5 @@ async def command(home, bot, owner, cmd, text):
         await send(
             bot,
             owner,
-            tr(
-                "Відкрий /jobs або /saved і підготуй відгук. Перегляд із PDF у чаті — /review код_пакета. Правки — /edit код_пакета letter текст."
-            ),
+            tr("review_ui.open_jobs_or_saved_and_prepare_an"),
         )

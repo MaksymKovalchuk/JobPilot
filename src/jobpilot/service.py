@@ -56,11 +56,15 @@ def manage(action, home):
         pid = re.search(r"(?m)^\s*pid = (\d+)$", active.stdout)
         if not pid:
             return (
-                tr("Службу не завантажено.") if active.returncode else tr("Служба очікує запуску.")
+                tr("service.service_not_loaded")
+                if active.returncode
+                else tr("service.service_awaiting_launch")
             )
         ready = flag(home, "telegram_ready") == pid[1]
         return f"JobPilot · PID {pid[1]} · " + (
-            tr("Telegram підключено при старті") if ready else tr("запуск ще не підтверджено")
+            tr("service.telegram_connected_on_startup")
+            if ready
+            else tr("service.startup_unconfirmed")
         )
     config = spec(ROOT, Path.home())
     if path.exists():
@@ -73,7 +77,7 @@ def manage(action, home):
         if not active.returncode:
             launch("bootout", TARGET)
         path.unlink(missing_ok=True)
-        return tr("Автозапуск вимкнено.")
+        return tr("service.autostart_disabled")
     if action != "service-on" or not flag(home, "owner"):
         raise ValueError("setup required")
     if not active.returncode:
@@ -83,4 +87,4 @@ def manage(action, home):
         plistlib.dump(config, f)
     os.replace(f.name, path)
     launch("bootstrap", DOMAIN, str(path))
-    return tr("Службу завантажено. Перевір ./pilot service-status")
+    return tr("service.service_loaded_check_pilot_service_status")

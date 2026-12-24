@@ -7,7 +7,7 @@ def profile_text(profile: Profile, p: Preferences) -> str:
     pay = (
         f"{p.pay.minimum} {p.pay.currency} {p.pay.basis}/{p.pay.period}"
         if p.pay
-        else tr("уточнити")
+        else tr("presentation.verify_2")
     )
     return (
         tr(
@@ -17,7 +17,7 @@ def profile_text(profile: Profile, p: Preferences) -> str:
             p.work_country or "?",
             ", ".join(p.modes),
             pay,
-            tr("так" if p.relocation_worldwide else "уточнити"),
+            tr("profile_ui.yes" if p.relocation_worldwide else "presentation.verify_2"),
         )
         + (tr("bot.us_office_and_us_only_roles_in_hidden") if p.exclude_us_local else "")
         + "\n".join(p.roles)

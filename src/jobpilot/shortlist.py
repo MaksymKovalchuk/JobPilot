@@ -13,7 +13,7 @@ from . import reports, semantic
 from .app import database, read
 from .approvals import transaction
 from .i18n import local, tr
-from .personal import REASONS, preferences, record, rerank
+from .personal import REASONS, preferences, record, rerank, tag_label
 from .queue import flag
 from .review_ui import send
 
@@ -55,9 +55,12 @@ def settings(home, owner):
         ).first()
     lines = [
         tr("shortlist.your_preferences_0_roles", count),
-        tr("Дві схожі оцінки дають першу поправку. Загальний вплив до ±8 балів."),
+        tr("shortlist.two_similar_ratings_trigger_the_first_adjustment"),
     ]
-    lines.extend(f"{local(value)} · {weight:+d}" for (_, value), weight in sorted(weights.items()))
+    lines.extend(
+        f"{local(tag_label(key, value))} · {weight:+d}"
+        for (key, value), weight in sorted(weights.items())
+    )
     if latest and latest[1] != "sent":
         lines.append(tr("shortlist.delivery_for_0_unconfirmed_check_top", latest[0]))
     if last_week and last_week[1] != "sent":
@@ -65,18 +68,18 @@ def settings(home, owner):
     zone = read(home)[1].timezone
     rows = []
     for key, title in (
-        ("learning", tr("Навчання")),
+        ("learning", tr("shortlist.learning")),
         ("daily", tr("reports.schedule_day", zone)),
         ("weekly", tr("reports.schedule_week", zone)),
     ):
         on = flag(home, key) != "0"
-        lines.append(title + " · " + (tr("увімкнено") if on else tr("вимкнено")))
+        lines.append(title + " · " + (tr("shortlist.enabled") if on else tr("shortlist.disabled")))
         rows.append(
             [
                 Button(
                     (tr("shortlist.disable") if on else tr("shortlist.enable"))
                     + {
-                        "learning": tr("навчання"),
+                        "learning": tr("shortlist.learning_2"),
                         "daily": tr("reports.day_button"),
                         "weekly": tr("reports.week_button"),
                     }[key],
@@ -84,7 +87,7 @@ def settings(home, owner):
                 )
             ]
         )
-    lines.append(tr("Пауза /pause зупиняє автоматичні повідомлення. Перегляд зараз — /top."))
+    lines.append(tr("shortlist.pause_stops_automatic_messages_view_now_via"))
     return "\n".join(lines), Keyboard(rows)
 
 
@@ -97,32 +100,32 @@ async def callback(home, owner, cb, action, key):
             and len(name) < 16
             and reason(home, owner, int(name), value)
         ):
-            await cb.answer(tr("Дія вже неактуальна"))
+            await cb.answer(tr("shortlist.action_expired"))
             return
         await cb.answer(tr("shortlist.saved") + tr(REASONS[value]))
         await cb.edit_message_reply_markup(reply_markup=None)
         return
     if name not in ("learning", "daily", "weekly") or value not in ("0", "1"):
-        await cb.answer(tr("Некоректна дія"))
+        await cb.answer(tr("bot.invalid_action"))
         return
     with transaction(home, owner) as q:
         q("INSERT OR REPLACE INTO settings VALUES(?,?)", (name, value))
         if name == "learning":
             rerank(q)
-    await cb.answer(tr("Збережено"))
+    await cb.answer(tr("bot.saved_2"))
     text, keyboard = settings(home, owner)
     await cb.edit_message_text(text, reply_markup=keyboard)
 
 
 def summary(home):
     rows, ai = semantic.recommend(home)
-    lines = [tr("⭐ Персональна добірка · до 5 вакансій")]
+    lines = [tr("shortlist.personal_shortlist_up_to_5_jobs")]
     if ai:
         lines.append(tr("sem.order"))
     buttons = []
     for i, row in enumerate(rows, 1):
         title = " ".join(row["title"].split())[:72]
-        company = " ".join((row["company"] or tr("Компанію не вказано")).split())[:42]
+        company = " ".join((row["company"] or tr("shortlist.company_unspecified")).split())[:42]
         detail = local(row["explanation"] or "").splitlines()
         reason = detail[1][:150] if len(detail) > 1 else ""
         location = detail[-1][:120] if len(detail) > 2 else ""
@@ -131,12 +134,8 @@ def summary(home):
             lines[-1] += "\n" + tr("sem.signal", row["signal"])
         buttons.append([Button(f"{i} · {company}", callback_data=f"pick:{row['id']}")])
     if not buttons:
-        return tr(
-            "Поки немає достатньо даних для добірки. Усі нерозглянуті вакансії — /jobs."
-        ), None
-    lines.append(
-        tr("Бали показують доцільність відгуку. Відкрий картку, щоб звірити вимоги та умови.")
-    )
+        return tr("shortlist.not_enough_data_for_a_shortlist_yet"), None
+    lines.append(tr("shortlist.scores_help_prioritize_applications_open_a_card"))
     return "\n\n".join(lines), Keyboard(buttons)
 
 

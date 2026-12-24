@@ -19,6 +19,8 @@ jobs:
       - run: '.venv/bin/python -m pip install --only-binary=:all: -r requirements.lock'
       - run: .venv/bin/python -m pip check
       - run: .venv/bin/ruff check src tests migrations
+      - name: Check English and Ukrainian catalogs and workflows
+        run: .venv/bin/python -m pytest -q tests/test_i18n.py tests/test_sprint136.py
       - run: ./pilot demo
       - run: python -m venv .quality
       - run: .quality/bin/python -m pip install -r requirements-quality.txt

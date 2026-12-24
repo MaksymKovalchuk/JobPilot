@@ -37,45 +37,56 @@ async def handle(assistant, home, bot, owner, cb, verb, key):
                     [
                         [
                             Button(
-                                tr("Дозволяю передати й заповнити"), callback_data="fill:" + nonce
+                                tr("browser_ui.allow_transfer_and_fill"),
+                                callback_data="fill:" + nonce,
                             )
                         ],
-                        [Button(tr("Закрити без заповнення"), callback_data="dismiss:" + nonce)],
+                        [
+                            Button(
+                                tr("browser_ui.close_without_filling"),
+                                callback_data="dismiss:" + nonce,
+                            )
+                        ],
                     ]
                 ),
             )
             return
         result = await assistant.apply(home, owner, key, cancel=verb == "dismiss")
         if result is None:
-            await send(bot, owner, tr("Вікно закрито. Поля не заповнювалися."))
+            await send(bot, owner, tr("browser_ui.window_closed_no_fields_filled"))
             return
         count, application = result
         await send(
             bot,
             owner,
             tr("browser_ui.fields_and_files_filled_0_check_text_attachmen", count),
-            Keyboard([[Button(tr("Я подав вручну"), callback_data="reported:" + application)]]),
+            Keyboard(
+                [
+                    [
+                        Button(
+                            tr("application_ui.i_applied_manually"),
+                            callback_data="reported:" + application,
+                        )
+                    ]
+                ]
+            ),
         )
     except (ValueError, OSError, KeyError, Error) as exc:
         if str(exc) == "busy":
             await send(
                 bot,
                 owner,
-                tr("Уже відкрите вікно асистента. Заверши роботу й закрий його в Chrome."),
+                tr("browser_ui.assistant_already_open_finish_and_close_its"),
             )
         elif verb == "fill":
             await send(
                 bot,
                 owner,
-                tr(
-                    "Зупинено. Дозвіл застарів або форма змінилась. Частина полів могла заповнитися. Перевір Chrome вручну."
-                ),
+                tr("browser_ui.stopped_approval_expired_or_form_changed_some"),
             )
         else:
             await send(
                 bot,
                 owner,
-                tr(
-                    "Перевір термін згоди й доступність форми. За потреби скористайся прямим посиланням для ручної подачі."
-                ),
+                tr("browser_ui.check_approval_expiry_and_form_availability_use"),
             )

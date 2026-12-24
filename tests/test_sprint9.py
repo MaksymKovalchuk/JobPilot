@@ -100,8 +100,17 @@ def test_skip(h):
             shortlist.reason(h, 13, i, "stack")
         assert shortlist.reason(h, 12, i, "geo")
         assert not shortlist.reason(h, 12, i, "stack")
-    with database(h, True) as c:
-        assert preferences(c.exec_driver_sql) == {("geo", "релокація"): -2}
+    # One pre-13.6 row and one current row must still contribute together.
+    with database(h) as c:
+        q = c.exec_driver_sql
+        assert preferences(q) == {("geo", "relocation"): -2}
+        q("""UPDATE feedback SET tags=json_set(tags,'$.geo','релокація') WHERE job_id=1""")
+        q("""UPDATE recommendations SET tags=json_set(tags,'$.geo','релокація') WHERE job_id=3""")
+        assert preferences(q) == {("geo", "relocation"): -2}
+        from jobpilot.personal import rerank
+
+        rerank(q)
+        c.commit()
     assert lookup(h, 3)["points"] == start - 2
 
 

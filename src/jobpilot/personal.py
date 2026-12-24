@@ -7,17 +7,18 @@ from collections import Counter
 
 from .career import ALL_TRACKS as TRACKS
 from .career import best
+from .i18n import stored
 
 REASONS = {
-    "stack": "Стек",
-    "mode": "Формат роботи",
-    "geo": "Локація",
-    "pay": "Оплату не вказано",
-    "role": "Тип ролі",
-    "domain": "Галузь",
-    "company": "Тип компанії",
-    "duplicate": "Дублікат",
-    "neutral": "Без оцінки",
+    "stack": "feedback.reason.stack",
+    "mode": "feedback.reason.mode",
+    "geo": "feedback.reason.geo",
+    "pay": "feedback.reason.pay",
+    "role": "feedback.reason.role",
+    "domain": "feedback.reason.domain",
+    "company": "feedback.reason.company",
+    "duplicate": "feedback.reason.duplicate",
+    "neutral": "feedback.reason.neutral",
 }
 PRODUCT_TITLE = r"\bproduct (?:software )?engineer(?:ing)?\b|\bпродуктов\w+ (?:інженер|розробник)"
 MOBILE = r"\b(?:flutter|dart|ios|android|react native|mobile apps?|mobile development|mobile engineer\w*|mobile product|мобільн\w+ застосунк\w*)\b"
@@ -78,15 +79,15 @@ def measure(q, jid, post, a, result):
             re.IGNORECASE,
         )
     )
-    context = "проєкт клієнта" if client else "власний продукт" if own else ""
+    context = stored("tag.client") if client else stored("tag.own") if own else ""
     company_fit = (
-        "збіг за продуктом і галуззю"
+        stored("personal.product_and_industry_match")
         if fintech and own and not client
-        else "є збіг із твоїм досвідом"
+        else stored("personal.matches_your_experience")
         if fintech or (own and (cross or ownership))
-        else "уточнити вплив на продукт"
+        else stored("personal.verify_product_impact")
     )
-    company_note = f"Компанія · {context or 'тип не вказаний'} · {company_fit}"
+    company_note = stored("score.company", context or stored("score.company_unknown"), company_fit)
     domain_points = 5 * fintech + 3 * (own and not client)
 
     stack = (
@@ -112,14 +113,14 @@ def measure(q, jid, post, a, result):
         else "Mobile",
         "stack": stack,
         "domain": "FinTech" if fintech else "",
-        "company": context,
+        "company": "client" if client else "own" if own else "",
         "mode": a.mode if a.mode in ("Remote", "Hybrid", "On-site") else "",
-        "geo": "релокація"
+        "geo": "relocation"
         if checks.location_rank < 0
-        else "регіон підходить"
+        else "eligible_region"
         if checks.location_rank > 0
         else "",
-        "pay": "оплата не вказана" if not a.salary_listed else "",
+        "pay": "undisclosed" if not a.salary_listed else "",
     }
     growth = 8 * product + 9 * ownership + 5 * cross + 3 * bool(result.product)
     if expanded or not result.mobile:
@@ -146,14 +147,14 @@ def measure(q, jid, post, a, result):
             warnings.append(gap)
             penalty += 16 if re.search(r"C[12]", gap) else 7
         if gap == "React Native" and re.search("react native", title, re.IGNORECASE):
-            warnings.append("React Native не підтверджено")
+            warnings.append(stored("personal.react_native_unconfirmed"))
             penalty += 6
     if result.native_required:
-        warnings.append("потрібен нативний досвід")
+        warnings.append(stored("personal.native_experience_required"))
         penalty += 7
     base = max(0, base - penalty)
     if checks.location_rank < 0:
-        warnings.append("звірити локацію")
+        warnings.append(stored("personal.check_location"))
     reasons = []
     if expanded:
         reasons.append(track.name + " · " + str(focus_points) + "/8")
@@ -163,40 +164,68 @@ def measure(q, jid, post, a, result):
     if product:
         reasons.append("Product Engineer")
     if ownership:
-        reasons.append("відповідальність за продукт або дослідження")
+        reasons.append(stored("personal.product_ownership_or_discovery"))
     if cross:
-        reasons.append("PM, дизайн або UX")
+        reasons.append(stored("personal.pm_design_or_ux"))
     if fintech:
-        reasons.append("фінтех із твого досвіду")
+        reasons.append(stored("personal.fintech_experience"))
     if context:
         reasons.append(context)
     if not reasons:
-        reasons.append("мало даних про продуктову роль" if result.mobile else result.role)
+        reasons.append(
+            stored("personal.limited_product_role_details") if result.mobile else result.role
+        )
     if warnings:
         reasons.append("⚠ " + ", ".join(warnings))
-    level = "високий" if growth >= 14 else "середній" if growth >= 5 else "неочевидний"
-    explanation = (
-        f"Перехід у Product Engineering · {level}\n"
-        + ", ".join(reasons)
-        + f"\nТехніка {round((tech or 0) * 0.45)}/45 · продукт {growth}/25 · географія {geo}/15 · компанія й галузь {domain_points}/8 · оплата й формат {4 * (a.pay_state == 'match') + 3 * (a.mode == 'Remote')}/7"
+    level = (
+        stored("personal.high")
+        if growth >= 14
+        else stored("personal.medium")
+        if growth >= 5
+        else stored("personal.unclear")
     )
-    if expanded or not result.mobile:
-        explanation = explanation.replace(
-            "Перехід у Product Engineering", "Напрям і продукт"
-        ).replace("· продукт ", "· напрям і продукт ")
+    broad = expanded or not result.mobile
     cap = (0, 44, 79, 95, 100)[result.priority]
-    explanation += (
-        "\n"
-        + company_note
-        + (f"\nНепідтверджені вимоги −{penalty}" if penalty else "")
-        + f"\nБаза {base} · межа за пріоритетом {cap}"
-        + f"\n{checks.geo[:80]} · {a.mode}"
-    )
+    lines = [
+        stored("score.track" if broad else "score.product", level),
+        ", ".join(reasons),
+        stored(
+            "score.track_detail" if broad else "score.product_detail",
+            round((tech or 0) * 0.45),
+            growth,
+            geo,
+            domain_points,
+            4 * (a.pay_state == "match") + 3 * (a.mode == "Remote"),
+        ),
+        company_note,
+    ]
+    if penalty:
+        lines.append(stored("score.unconfirmed", penalty))
+    lines.extend([stored("score.base", base, cap), f"{checks.geo[:80]} · {a.mode}"])
+    explanation = "\n".join(lines)
     q(
         """INSERT INTO recommendations(job_id,family,tier,base,points,tags,explanation) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(job_id) DO UPDATE SET family=excluded.family,tier=excluded.tier,base=excluded.base,tags=excluded.tags,explanation=excluded.explanation""",
         (jid, family(post), result.priority, base, 0, json.dumps(tags), explanation),
     )
+
+
+TAG_LABELS = {
+    ("company", "client"): "tag.client",
+    ("company", "own"): "tag.own",
+    ("geo", "relocation"): "tag.relocation",
+    ("geo", "eligible_region"): "tag.region",
+    ("pay", "undisclosed"): "tag.undisclosed",
+}
+OLD_TAGS = {(k, stored(label)): code for (k, code), label in TAG_LABELS.items()}
+
+
+def normalized_tags(raw):
+    return {k: OLD_TAGS.get((k, v), v) for k, v in json.loads(raw).items()}
+
+
+def tag_label(k, v):
+    return stored(TAG_LABELS[k, v]) if (k, v) in TAG_LABELS else v
 
 
 def preferences(q):
@@ -208,12 +237,12 @@ def preferences(q):
         if group in seen:
             continue
         seen.add(group)
-        for key, value in json.loads(raw).items():
+        for key, value in normalized_tags(raw).items():
             if not value:
                 continue
             if reason == "saved" and key in ("stack", "role", "domain", "mode", "company"):
                 counter[key, value] += 1
-            elif key == reason and not (key == "geo" and value != "релокація"):
+            elif key == reason and not (key == "geo" and value != "relocation"):
                 counter[key, value] -= 1
     return {k: max(-4, min(4, v)) for k, v in counter.items() if abs(v) >= 2}
 
@@ -227,15 +256,15 @@ def rerank(q):
     for jid, tier, base, raw in q(
         "SELECT job_id,tier,base,tags FROM recommendations JOIN delivery USING(job_id)"
     ).all():
-        tags = json.loads(raw)
+        tags = normalized_tags(raw)
         # User interest orders tied scores without changing skill coverage or eligibility.
         interest = next((t.priority for t in TRACKS.values() if t.name == tags.get("role")), 0)
-        parts = [(v, weights[k, v]) for k, v in tags.items() if (k, v) in weights]
+        parts = [(tag_label(k, v), weights[k, v]) for k, v in tags.items() if (k, v) in weights]
         adjustment = max(-8, min(8, sum(x for _, x in parts)))
         cap = (0, 44, 79, 95, 100)[tier]
         points = min(cap, max(0, base + adjustment))
         delta = points - min(base, cap)
-        why = (f"Вибір {delta:+d} · " + ", ".join(v for v, _ in parts)) if delta else ""
+        why = (stored("score.adjustment", delta) + ", ".join(v for v, _ in parts)) if delta else ""
         q("UPDATE recommendations SET points=?,learned=? WHERE job_id=?", (points, why, jid))
         q(
             "UPDATE delivery SET priority=? WHERE job_id=?",

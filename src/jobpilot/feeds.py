@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 import httpx
 from defusedxml import ElementTree as ET
 
+from .i18n import stored, tr
+
 SITES = {"djinni": "djinni.co", "dou": "jobs.dou.ua"}
 REMOTE = {
     "yc": ("https://www.ycombinator.com/jobs", 21600),
@@ -145,7 +147,7 @@ def rank(post, prefs):
 def pay_check(body, prefs):
     pay = prefs.pay
     if not pay or (pay.currency, pay.basis, pay.period) != ("EUR", "net", "month"):
-        return "Умови оплати уточнити"
+        return tr("feeds.check_compensation_terms")
     body = re.sub(r"(?<!\d)(\d{1,3})[ ,.\u00a0](\d{3})(?!\d)", r"\1\2", body)
     match = re.search(
         r"(?<![\d.,])(?:€\s*(\d{3,6})|(\d{3,6})\s*(?:EUR|€))\s*(?:net|чистими)\s*(?:/\s*(?:month|міс)|per month|на місяць)",
@@ -153,9 +155,13 @@ def pay_check(body, prefs):
         re.IGNORECASE,
     )
     if not match:
-        return f"Звірити з €{pay.minimum} net/міс"
+        return tr("pay.compare", pay.minimum)
     n = int(match[1] or match[2])
-    return f"€{n} net/міс · " + ("нижче мінімуму" if n < pay.minimum else "від мінімуму")
+    return (
+        tr("pay.target", n)
+        + " · "
+        + (tr("feeds.below_minimum") if n < pay.minimum else tr("feeds.meets_minimum"))
+    )
 
 
 async def download(client, url, limit=4_000_000):
@@ -209,10 +215,10 @@ async def scan(home, transport=None):
         if label == "jobicy" and (
             datetime.now(UTC).minute == 0 or int(flag(home, "jobicy_wait") or 0) > now
         ):
-            skipped.append("jobicy · пауза між запитами")
+            skipped.append(stored("feeds.jobicy_cooldown"))
             continue
         if previous and 0 <= now - previous < ttl:
-            skipped.append(label + " · пауза між запитами")
+            skipped.append(label + " " + stored("feeds.cooldown"))
             continue
         flag(home, stamp, str(now))
         feeds[label] = url
@@ -263,7 +269,7 @@ async def scan(home, transport=None):
             stats.append(f"{label} {count}")
             all_posts.extend(matched)
     n = ingest(home, all_posts)
-    message = f"{datetime.now(UTC):%d.%m %H:%M UTC} · Нових за роллю: {n}\n" + " · ".join(stats)
+    message = stored("scan.summary", datetime.now(UTC), n) + "\n" + " · ".join(stats)
     from .app import database
 
     with database(home) as c:

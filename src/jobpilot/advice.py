@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from .career import TRACKS, best, routes
+from .i18n import tr
 from .insights import Info
 from .matching import Match, evaluate
 from .profile import Preferences, Profile
@@ -11,32 +12,32 @@ from .profile import Preferences, Profile
 # Labels reference explicit fact tags. Domain familiarity is not product ownership.
 PRODUCT = {
     "Ownership": (
-        "Відповідальність за продукт",
+        "advice.product_ownership",
         r"own work end to end|own(?:ership of)? (?:the |a |your )?(?:mobile|product|outcome|feature|end.to.end)|end.to.end ownership|take ownership of mobile|own .{1,30}across ios|відповідальність за продукт",
     ),
     "Collaboration": (
-        "Робота з PM і дизайном",
+        "advice.working_with_pm_and_design",
         r"(?:with|alongside|з) (?:the |a |our )?(?:product managers?|product and design|designers?|дизайнер\w*|продакт\w*)|product, design and engineering",
     ),
     "UX": (
-        "Рішення щодо UX",
+        "advice.ux_decisions",
         r"product taste|user experience|ux decisions|improve usability|зручніст\w*|користувацьк\w+ досвід",
     ),
     "Discovery": (
-        "Дослідження продукту",
+        "advice.product_discovery",
         r"product discovery|competitor (?:research|analysis)|аналіз конкурентів",
     ),
     "Releases": (
-        "Релізи",
+        "advice.releases",
         r"shipped.{0,50}(?:app|product)|shipping features|store submission|releasing.{0,50}production|production releases|реліз\w* застосунк\w*",
     ),
-    "Experiments": ("Експерименти", r"a/b test\w*|product experiments?|run experiments"),
+    "Experiments": ("advice.experiments", r"a/b test\w*|product experiments?|run experiments"),
     "Metrics": (
-        "Продуктові метрики",
+        "advice.product_metrics",
         r"product metrics|retention metrics|conversion rates?|product analytics|analytics events|продуктов\w+ метрик\w*",
     ),
     "User interviews": (
-        "Інтерв’ю з користувачами",
+        "advice.user_interviews",
         r"user interviews?|interview users|user research",
     ),
 }
@@ -176,7 +177,7 @@ def codes(text):
     )
 
 
-def location(body, place, p, evidence, constraints):
+def location(body, place, p, evidence, constraints, *, us_restricted=False):
     m = LOCATION.search(body.removeprefix(place + "\n") if place else body)
     where = (m[1] or m[2]) if m else place
     areas = codes(where)
@@ -221,8 +222,8 @@ def location(body, place, p, evidence, constraints):
         and p.work_country in codes(exception[1])
     ):
         evidence.append(exception[0])
-        constraints.append("країна проживання у винятках")
-        return p.work_country + " · країну виключено", -1
+        constraints.append(tr("advice.country_of_residence_excluded"))
+        return p.work_country + " " + tr("advice.country_excluded"), -1
     if m or areas:
         evidence.append((m[0] if m else place)[:110])
     if not areas:
@@ -235,28 +236,35 @@ def location(body, place, p, evidence, constraints):
             if re.search(
                 r"\b(?:except|excluding|excludes|not available in)\b", body, re.IGNORECASE
             ):
-                constraints.append("перевірити винятки для країн")
-                return "Worldwide · є винятки", 0
-            return "Worldwide · висока", 2
+                constraints.append(tr("advice.check_excluded_countries"))
+                return tr("advice.worldwide_exclusions_apply"), 0
+            return tr("advice.worldwide_strong_fit"), 2
         return (
-            place[:80] + " · уточнити найм"
+            place[:80] + " " + tr("advice.check_hiring_eligibility")
             if place and place.lower() not in ("remote", "hybrid")
-            else "Країни найму не вказані"
+            else tr("advice.hiring_countries_unspecified")
         ), 0
-    label = ("Кілька локацій · " if len(areas) > 1 else "") + " / ".join(areas[:8])
+    label = (tr("advice.multiple_locations") + " " if len(areas) > 1 else "") + " / ".join(
+        areas[:8]
+    )
     home = p.work_country
     if not home:
-        return label + " · звірити місце проживання", 0
+        return label + " " + tr("advice.verify_residency"), 0
     if home in areas and home not in label.split(" · ")[-1].split(" / "):
         label += " / " + home
     if home in areas:
-        return label + " · висока", 2
+        return label + " " + tr("advice.strong_fit"), 2
     if ("EU" in areas and home in EU) or (set(areas) & {"Europe", "EMEA"} and home in EUROPE):
-        return label + " · регіон підходить, звірити найм", 1
+        return label + " " + tr("advice.region_matches_check_hiring_eligibility"), 1
     if any(x in REGION.values() for x in areas) and home not in EUROPE:
-        return label + " · звірити регіон", 0
-    note = "уточнити релокацію" if p.relocation_worldwide else "поза поточною локацією"
-    constraints.append(note)
+        return label + " " + tr("advice.check_region"), 0
+    note = (
+        tr("advice.check_relocation")
+        if p.relocation_worldwide
+        else tr("advice.outside_your_current_location")
+    )
+    if not (us_restricted and p.relocation_worldwide):
+        constraints.append(note)
     return label + " · " + note, -1
 
 
@@ -271,6 +279,7 @@ class Conditions:
     authorized: bool
     location_rank: int
     visa: str
+    visa_specified: bool = False
 
 
 @dataclass(frozen=True)
@@ -300,11 +309,11 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
     evidence = []
     constraints = []
     conflict = False
-    geo, location_rank = location(body, place, p, evidence, constraints)
-    if a.geo.startswith("США ·"):
+    geo, location_rank = location(
+        body, place, p, evidence, constraints, us_restricted=a.us_restricted
+    )
+    if a.us_restricted:
         geo, location_rank = a.geo, -1
-        if "уточнити релокацію" in constraints:
-            constraints.remove("уточнити релокацію")
     permit = next(
         (
             match
@@ -327,25 +336,35 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
     permission = (
         True if True in flags else False if flags and all(x is False for x in flags) else None
     )
-    auth = "Право на роботу не підтверджено"
+    auth = tr("advice.work_authorization_unconfirmed")
     if permission is True:
-        auth = options[flags.index(True)] + " · підтверджено в профілі"
+        auth = options[flags.index(True)] + " " + tr("advice.confirmed_in_profile")
     elif permission is False:
-        auth = "/".join(options) + " · у профілі немає дозволу"
+        auth = "/".join(options) + " " + tr("advice.no_permit_listed_in_profile")
     elif permit:
-        auth = ("/".join(options) or "Потрібен дозвіл") + " · право на роботу не підтверджено"
+        auth = (
+            ("/".join(options) or tr("advice.permit_required"))
+            + " "
+            + tr("advice.work_authorization_unconfirmed_2")
+        )
     refusal = NEGATIVE.search(body)
     offer = POSITIVE.search(NEGATIVE.sub(" ", body))
-    visa = "не вказано"
+    visa = tr("advice.unspecified")
     if refusal or offer:
         for match in (refusal, offer):
             if match:
                 evidence.append(match[0])
-        visa = "суперечливі умови" if refusal and offer else "немає" if refusal else "пропонують"
+        visa = (
+            tr("advice.conflicting_terms")
+            if refusal and offer
+            else tr("advice.none")
+            if refusal
+            else tr("advice.offered")
+        )
     if refusal and re.search(r"support visa transfers", body, re.IGNORECASE):
-        visa = "лише перенесення візи · уточнити"
+        visa = tr("advice.visa_transfers_only_check")
     if permission is not True and (permit or refusal):
-        constraints.append("перевірити дозвіл на роботу")
+        constraints.append(tr("advice.check_work_authorization"))
         conflict = permission is False and not offer
     tz = re.search(
         r"(?:GMT|UTC)\s*[+-]\d{1,2}(?:\s*(?:to|–)\s*(?:GMT|UTC)\s*[+-]\d{1,2})?",
@@ -360,11 +379,11 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
         )
     if tz:
         evidence.append(tz[0])
-        constraints.append("графік " + tz[0])
+        constraints.append(tr("advice.schedule") + " " + tz[0])
     if a.mode in ("Remote", "Hybrid") and a.mode.lower() not in p.modes:
-        constraints.append("формат поза профілем")
+        constraints.append(tr("advice.work_mode_outside_preferences"))
     if a.mode == "On-site" and "onsite" not in p.modes:
-        constraints.append("робота в офісі")
+        constraints.append(tr("advice.in_office_work"))
     if a.mode == "Hybrid":
         days = re.search(
             r"([1-5]) days? (?:per week |a week )?(?:in (?:the )?office|on.site)",
@@ -372,20 +391,20 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
             re.IGNORECASE,
         )
         if days and p.max_office_days_week is not None and int(days[1]) > p.max_office_days_week:
-            constraints.append("забагато офісних днів")
-    salary = "Звірити оплату"
+            constraints.append(tr("advice.too_many_office_days"))
+    salary = tr("advice.check_pay")
     if p.pay:
         target = (
-            f"€{p.pay.minimum} net/міс"
+            tr("pay.target", p.pay.minimum)
             if (p.pay.currency, p.pay.basis, p.pay.period) == ("EUR", "net", "month")
             else f"{p.pay.minimum} {p.pay.currency} {p.pay.basis}/{p.pay.period}"
         )
         salary = (
             {
-                "match": "Відповідає мінімуму",
-                "range": "Уточнити доступну частину діапазону",
-                "low": "За оцінкою нижче мінімуму",
-            }.get(a.pay_state, "Уточнити суму після податків")
+                "match": tr("advice.meets_minimum"),
+                "range": tr("advice.check_available_pay_range"),
+                "low": tr("advice.estimate_below_minimum"),
+            }.get(a.pay_state, tr("advice.check_take_home_pay"))
             + " · "
             + target
         )
@@ -399,6 +418,7 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
         permission is True,
         location_rank,
         visa,
+        bool(refusal or offer),
     )
 
 
@@ -414,6 +434,7 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
     requested = set()
     for tag, (label, pattern) in PRODUCT.items():
         if re.search(rf"\b(?:{pattern})\b", body, re.IGNORECASE):
+            label = tr(label)
             requested.add(tag)
             if tag in projects:
                 relevant.add(tag)
@@ -430,11 +451,11 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         for s in match.verify
         if s.startswith("English")
         or s in ("Maps", "BLE", "Python", "React Native", "Backend at scale")
-        or "треба" in s
+        or s in match.experience_gaps
     ]
     native = False
     if "Maps" in gaps:
-        gaps[gaps.index("Maps")] = "досвід із картами"
+        gaps[gaps.index("Maps")] = tr("advice.maps_experience")
     if re.search(
         r"\b(?:iOS/Swift|native iOS|native Android)\b", title, re.IGNORECASE
     ) and re.search(
@@ -443,44 +464,50 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         re.IGNORECASE,
     ):
         native = True
-        gaps.append("глибину нативного досвіду")
+        gaps.append(tr("advice.depth_of_native_development_experience"))
     tracks = routes(title, body, prefs.tracks + prefs.packs)
     track, _ = best(tracks, match.hits)
     if not prefs.mobile or track and track not in (TRACKS["mobile_product"], TRACKS["flutter"]):
         gaps = list(dict.fromkeys(gaps + match.verify))
     concerns = checks.constraints + gaps
     if a.english == "Fluent":
-        concerns.append("рівень розмовної англійської")
+        concerns.append(tr("advice.spoken_english_level"))
     if missing and not product:
         concerns.append(missing[0])
-    if a.hidden or checks.conflict:
-        advice = "Низький пріоритет · " + (a.hidden or checks.authorization)
+    if a.filter_reason or checks.conflict:
+        advice = tr("advice.low_priority") + " " + (a.hidden or checks.authorization)
         priority = 0
     elif (
         prefs.mobile
         and re.search(r"\bweb (?:engineer|developer)\b", title, re.IGNORECASE)
         and not re.search(r"\b(?:mobile|ios|android)\b", title, re.IGNORECASE)
     ):
-        advice = "Суміжна роль · веброзробка зі Flutter"
+        advice = tr("advice.related_role_flutter_web_development")
         priority = 1
     elif tech is None:
-        advice = "Замало даних · перевірити вимоги"
+        advice = tr("advice.limited_data_check_requirements")
         priority = 1
     elif tech < 50:
         advice = (
-            "Сильний продукт, звірити стек · " if len(product) >= 2 else "Низький технічний збіг · "
+            tr("advice.strong_product_fit_verify_stack") + " "
+            if len(product) >= 2
+            else tr("advice.low_technical_match") + " "
         ) + ", ".join(match.verify[:2])
         priority = 1
     elif concerns:
-        advice = "Спершу уточнити · " + " · ".join(concerns[:2])
+        advice = tr("advice.check_first") + " " + " · ".join(concerns[:2])
         priority = 2
     elif tech >= 75 and len(match.hits) >= 3:
-        advice = "Варто відгукнутися"
+        advice = tr("advice.worth_applying")
         if a.pay_state != "match" or not checks.authorized:
-            advice += " · уточнити умови"
+            advice += " " + tr("advice.check_terms")
         priority = 4
     else:
-        advice = "Розглянути · звірити " + (", ".join(match.verify[:2]) or "деталі")
+        advice = (
+            tr("advice.consider_check")
+            + " "
+            + (", ".join(match.verify[:2]) or tr("advice.details"))
+        )
         priority = 3
     example = max(
         (f for f in profile.facts if f.highlight and relevant.intersection(f.skills)),

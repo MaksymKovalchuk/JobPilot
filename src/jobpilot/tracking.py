@@ -1,6 +1,7 @@
 """Owner-only recruiting journal. Never changes delivery or sends anything to employers."""
 
 import time
+from enum import StrEnum
 
 from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Keyboard
@@ -11,15 +12,18 @@ from .approvals import transaction
 from .i18n import tr
 from .review_ui import deadline, send
 
-STAGES = {
-    "applied": "Подано",
-    "reply": "Відповідь",
-    "interview": "Співбесіда",
-    "offer": "Офер",
-    "declined": "Відмова",
-    "withdrawn": "Відкликано",
-}
-ACTIVE = {"applied", "reply", "interview"}
+
+class Stage(StrEnum):
+    APPLIED = "applied"
+    REPLY = "reply"
+    INTERVIEW = "interview"
+    OFFER = "offer"
+    DECLINED = "declined"
+    WITHDRAWN = "withdrawn"
+
+
+STAGES = {state: f"tracking.stage.{state.value}" for state in Stage}
+ACTIVE = {Stage.APPLIED, Stage.REPLY, Stage.INTERVIEW}
 SELECT = """SELECT a.id AS app,a.state,a.updated,a.http_status,
 json_extract(b.payload,'$.recipient') AS company,json_extract(b.payload,'$.title') AS title,
 p.id,p.stage,p.due,p.reminder,p.changed FROM applications a JOIN approvals b ON a.approval=b.token
@@ -38,7 +42,7 @@ def change(home, owner, event, action):
             raise ValueError("expired")
         current = row["stage"]
         now = int(time.time())
-        stage = action if action in STAGES else current
+        stage = Stage(action) if action in STAGES else current
         due = None
         if action in ("later", "off") and current in ACTIVE:
             if action == "later":
@@ -73,7 +77,9 @@ def render(row):
             text += tr("tracking.remind") + deadline(row["due"])
         elif row["reminder"] in ("unknown", "sending"):
             text += tr("tracking.reminder_delivery_unconfirmed")
-        lines.append([button(tr("⏰ Через 3 дні"), "later"), button(tr("Без нагадування"), "off")])
+        lines.append(
+            [button(tr("tracking.in_3_days"), "later"), button(tr("tracking.no_reminder"), "off")]
+        )
     return text, Keyboard(lines)
 
 
@@ -89,14 +95,12 @@ async def history(home, bot, owner, page=0):
             .all()
         )
     if not rows:
-        await send(bot, owner, tr("Заявок немає. Почни з /jobs."))
+        await send(bot, owner, tr("tracking.no_applications_start_with_jobs"))
         return
     await send(
         bot,
         owner,
-        tr(
-            "Мої заявки · кнопки змінюють лише локальні позначки. Роботодавці не отримують повідомлень."
-        ),
+        tr("tracking.my_applications_buttons_update_local_records_only"),
     )
     for row in rows[:4]:
         await send(bot, owner, *render(row))
@@ -104,15 +108,15 @@ async def history(home, bot, owner, page=0):
         await send(
             bot,
             owner,
-            tr("Наступні заявки"),
-            Keyboard([[Button(tr("Далі"), callback_data=f"journal:{page + 1}")]]),
+            tr("tracking.next_applications"),
+            Keyboard([[Button(tr("navigation.next"), callback_data=f"journal:{page + 1}")]]),
         )
 
 
 async def callback(home, bot, owner, cb, verb, key):
     number, _, action = key.partition(":")
     if not number.isascii() or not number.isdigit() or len(number) > 12:
-        await cb.answer(tr("Некоректна дія"))
+        await cb.answer(tr("bot.invalid_action"))
         return
     if verb == "journal":
         await cb.answer()
@@ -121,7 +125,7 @@ async def callback(home, bot, owner, cb, verb, key):
     try:
         stage = change(home, owner, int(number), action)
     except ValueError:
-        await cb.answer(tr("Онови /applications"))
+        await cb.answer(tr("tracking.refresh_applications"))
         return
     await cb.answer(tr("tracking.saved") + tr(STAGES[stage]))
     with transaction(home, owner) as q:
@@ -194,7 +198,7 @@ def stats(home, owner):
         scan = q("SELECT sources,errors,listings,fresh FROM scans ORDER BY id DESC LIMIT 1").first()
     rate = f"{interviews / len(sent):.0%}" if sent else "—"
     lines = [
-        tr("📊 JobPilot · за весь час"),
+        tr("tracking.jobpilot_all_time"),
         tr("tracking.listings_0_past_7_days_1", sum(jobs.values()), recent),
         tr(
             "tracking.new_0_saved_1_skipped_2_hidden_3",

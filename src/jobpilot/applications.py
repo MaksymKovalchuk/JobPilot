@@ -3,6 +3,7 @@
 import json
 import secrets
 import time
+from enum import StrEnum
 
 import httpx
 
@@ -12,17 +13,21 @@ from .drafts import prepare
 
 LOCKED = "('sending','received','unknown','reported')"
 OPEN = "('manual','preview','ready')"
-STATUS = {
-    "preview": "Очікує дозволу на передачу",
-    "ready": "Очікує остаточного надсилання",
-    "manual": "Ручна подача",
-    "cancelled": "Скасовано або застаріло",
-    "sending": "Передача почалася",
-    "reported": "Подано вручну за твоєю позначкою",
-    "received": "API підтвердив прийняття",
-    "unknown": "Результат невідомий. Звір із роботодавцем, не повторюй",
-    "rejected": "API відхилив запит. Повтору не буде",
-}
+
+
+class ApplicationState(StrEnum):
+    PREVIEW = "preview"
+    READY = "ready"
+    MANUAL = "manual"
+    CANCELLED = "cancelled"
+    SENDING = "sending"
+    REPORTED = "reported"
+    RECEIVED = "received"
+    UNKNOWN = "unknown"
+    REJECTED = "rejected"
+
+
+STATUS = {state: f"application.status.{state.value}" for state in ApplicationState}
 
 
 def credential(board):
@@ -61,22 +66,22 @@ def form(home, owner, token, transport=None):
     url = job["url"]
     route = greenhouse.target(url)
     plan = {"fields": {}, "files": {}, "pending": []}
-    reason = "Ця платформа потребує ручної подачі."
+    reason = "applications.this_platform_requires_manual_submission"
     if route:
         try:
             schema = greenhouse.fetch(job, transport)
             _, pack, _, _ = prepare(home, row["job_id"], version=row["version"], verify_only=True)
             plan = greenhouse.plan(job, pack, schema)
             if plan["pending"]:
-                reason = "Є поля або згоди, які треба заповнити на сайті."
+                reason = "applications.complete_additional_fields_or_consents_on_the"
             elif not credential(route[0]):
-                reason = "Немає авторизованого ключа роботодавця."
+                reason = "applications.no_authorized_employer_key"
             else:
                 reason = ""
         except (ValueError, TypeError, KeyError, AttributeError, httpx.HTTPError, OSError):
-            reason = "Не вдалося підтвердити актуальну схему. Перевір вакансію на сайті."
+            reason = "applications.could_not_verify_the_current_form_check"
     plan.update(reason=reason, digest=row["digest"])
-    state = "manual" if reason else "preview"
+    state = ApplicationState.MANUAL if reason else ApplicationState.PREVIEW
     key = secrets.token_hex(12)
     with approvals.transaction(home, owner) as q:
         row, job = package(home, q, owner, token)
@@ -124,8 +129,11 @@ def advance(home, owner, key, verb):
                 not row
                 or not json.loads(row["plan"])["reason"]
                 or not (
-                    row["state"] == "manual"
-                    or (row["state"] == "cancelled" and row["approval_state"] == "expired")
+                    row["state"] == ApplicationState.MANUAL
+                    or (
+                        row["state"] == ApplicationState.CANCELLED
+                        and row["approval_state"] == approvals.ApprovalState.EXPIRED
+                    )
                 )
             ):
                 raise ValueError("inactive")
@@ -139,10 +147,15 @@ def advance(home, owner, key, verb):
                 "UPDATE approvals SET state='cancelled' WHERE job_id=? AND state='approved'",
                 (row["job_id"],),
             )
-            return "reported", json.loads(row["payload"]), json.loads(row["plan"]), row["expires"]
+            return (
+                ApplicationState.REPORTED,
+                json.loads(row["payload"]),
+                json.loads(row["plan"]),
+                row["expires"],
+            )
     state, target = {
-        "grant": ("preview", "ready"),
-        "stop": (None, "cancelled"),
+        "grant": (ApplicationState.PREVIEW, ApplicationState.READY),
+        "stop": (None, ApplicationState.CANCELLED),
     }[verb]
     with approvals.transaction(home, owner) as q:
         app, row, job, plan = active(home, q, owner, key)
@@ -159,7 +172,7 @@ def advance(home, owner, key, verb):
 def dispatch(home, owner, key, transport=None):
     with approvals.transaction(home, owner) as q:
         app, row, job, plan = active(home, q, owner, key)
-        if app["state"] != "ready" or plan["reason"] or plan["pending"]:
+        if app["state"] != ApplicationState.READY or plan["reason"] or plan["pending"]:
             raise ValueError("inactive")
     url = job["url"]
     board, _ = greenhouse.target(url)
@@ -176,7 +189,11 @@ def dispatch(home, owner, key, transport=None):
         raise ValueError("schema")
     with approvals.transaction(home, owner) as q:
         app, row, job, plan = active(home, q, owner, key)
-        if app["state"] != "ready" or plan != fresh or row["expires"] <= int(time.time()):
+        if (
+            app["state"] != ApplicationState.READY
+            or plan != fresh
+            or row["expires"] <= int(time.time())
+        ):
             raise ValueError("inactive")
         if (
             q(
@@ -191,7 +208,7 @@ def dispatch(home, owner, key, transport=None):
     try:
         result, status = greenhouse.submit(url, plan, row["cv"], row["letter"], secret, transport)
     except Exception:  # noqa: BLE001 - never disclose an authenticated request
-        result, status = "unknown", None
+        result, status = ApplicationState.UNKNOWN, None
     with database(home) as c:
         c.exec_driver_sql(
             "UPDATE applications SET state=?,updated=unixepoch(),http_status=? WHERE id=? AND state='sending'",

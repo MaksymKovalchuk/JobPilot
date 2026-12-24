@@ -1,6 +1,5 @@
 """Owner reports. Count a regional family once, on its first local discovery date."""
 
-import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -10,7 +9,7 @@ from zoneinfo import ZoneInfo
 from .app import database, read
 from .career import ALL_TRACKS, best, literal_role, routes
 from .feeds import Post, rank
-from .i18n import tr
+from .i18n import local, tr
 from .insights import Info, salary
 from .matching import evaluate
 from .queue import PRIMARY
@@ -83,12 +82,6 @@ def observations(home, start, stop, zone):
     return counts, rows
 
 
-def neutral(label):
-    if label.startswith("English "):
-        return label.split(" (")[0]
-    return re.sub(r" \d+\+ р\. \(треба (\d+)\+\)$", r" \1+ р.", label)
-
-
 def collect(home, kind, now=None, completed=False):
     profile, prefs = read(home)
     zone = ZoneInfo(prefs.timezone)
@@ -111,7 +104,7 @@ def collect(home, kind, now=None, completed=False):
         salary(info, body, prefs, None)
         if not info.salary_listed:
             salary(info, title, prefs, None)
-        gaps = {neutral(g) for g in match.verify}
+        gaps = set(match.report_gaps)
         for group in (result.total, result.tracks.setdefault(role, Group())):
             group.count += 1
             group.strong += int(tier == 4)
@@ -132,7 +125,7 @@ def brief(group):
 
 def gap_lines(group, limit):
     return [
-        f"• {' '.join(label.split())[:65]} — {count}/{group.count} ({count / group.count:.0%})"
+        f"• {' '.join(local(label).split())[:65]} — {count}/{group.count} ({count / group.count:.0%})"
         for label, count in group.gaps.most_common(limit)
     ]
 
@@ -164,7 +157,7 @@ def render(home, kind, now=None, completed=False, track_key=""):
             lines.append(f"• {' '.join(name.split())[:50]} · {brief(g)}")
             if kind == "tracks" and g.gaps:
                 label, n = g.gaps.most_common(1)[0]
-                lines.append(tr("reports.common", " ".join(label.split())[:35], n, g.count))
+                lines.append(tr("reports.common", " ".join(local(label).split())[:35], n, g.count))
             if len(g.salaries) >= 3 and prefs.pay:
                 lines.append(
                     tr(
@@ -189,7 +182,7 @@ def render(home, kind, now=None, completed=False, track_key=""):
         ]
         if kind in ("skills", "weekly") and group.single:
             term, n = group.single.most_common(1)[0]
-            lines.append(tr("reports.single", " ".join(term.split())[:64], n))
+            lines.append(tr("reports.single", " ".join(local(term).split())[:64], n))
         if kind == "skills":
             lines.append(tr("reports.evidence"))
             if not track_key and (prefs.tracks or prefs.packs):

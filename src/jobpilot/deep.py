@@ -111,7 +111,7 @@ def coach(request):
 
 def advice(home, data):
     if not any(data.values()):
-        return None, tr("Недостатньо вимог для Claude")
+        return None, tr("deep.too_few_requirements_for_claude")
     request = prompt(data)
     key = (
         "coach_"
@@ -123,14 +123,14 @@ def advice(home, data):
         raw = flag(home, key)
         if raw:
             try:
-                return Coaching.model_validate_json(raw), tr("Claude · з кешу")
+                return Coaching.model_validate_json(raw), tr("deep.claude_cached")
             except ValueError:
                 pass
         try:
             result = editor.metered(home, request, operation=coach)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            return None, tr("Денний ліміт Claude вичерпано") if str(exc) == "daily limit" else tr(
-                "Відповіді Claude немає або вона не пройшла перевірку"
+            return None, tr("deep.daily_claude_limit_reached") if str(exc) == "daily limit" else tr(
+                "deep.claude_unavailable_or_response_failed_validation"
             )
         flag(home, key, result.model_dump_json())
         return result, "Claude"
@@ -157,41 +157,17 @@ def preparation(result, data):
     gaps = " ".join(result.match.verify)
     ideas = []
     if "English " in gaps:
-        ideas.append(
-            tr(
-                "Запиши англійською двохвилинну розповідь про рішення, альтернативу та результат. Попроси рекрутера уточнити формат технічної розмови."
-            )
-        )
+        ideas.append(tr("deep.record_a_two_minute_explanation_in_english"))
     if "Native iOS" in data["themes"] or "Swift" in gaps:
-        ideas.append(
-            tr(
-                "Підготуй приклад на Swift із скасуванням запиту при закритті екрана. Уточни, чи потрібна нативна розробка на Swift."
-            )
-        )
+        ideas.append(tr("deep.prepare_a_swift_example_that_cancels_requests"))
     if "React Native" in gaps:
-        ideas.append(
-            tr(
-                "Відтвори знайомий екран у React Native зі станами завантаження й помилки. Поясни, як відрізняється життєвий цикл."
-            )
-        )
+        ideas.append(tr("deep.rebuild_a_familiar_screen_in_react_native"))
     if "Maps" in gaps:
-        ideas.append(
-            tr(
-                "Збери екран карти й перевір, чи застарілі результати не заміняють нові після швидкої зміни масштабу."
-            )
-        )
+        ideas.append(tr("deep.build_a_map_screen_and_check_that"))
     if "Native Android" in data["themes"] or "Kotlin" in gaps:
-        ideas.append(
-            tr(
-                "Покажи на Kotlin, як зберегти введені дані після зміни конфігурації та відновлення процесу."
-            )
-        )
+        ideas.append(tr("deep.show_how_kotlin_preserves_input_across_configuration"))
     if result.missing:
-        ideas.append(
-            tr(
-                "Підготуй приклад, коли твоя пропозиція змінила UX. Назви свою роль і спосіб перевірки результату без вигаданих метрик."
-            )
-        )
+        ideas.append(tr("deep.describe_a_ux_improvement_you_suggested_explain"))
     return ideas[:2]
 
 
@@ -212,45 +188,35 @@ def report(home, jid):
         dict.fromkeys([*checks.constraints, checks.geo, checks.authorization, checks.salary])
     )
     questions = {
-        "On call": tr("Згадано чергування. Яка частота і як компенсують позаробочий час?"),
-        "Client delivery": tr(
-            "Згадано клієнтську розробку. Чи матимеш прямий доступ до продакта й користувачів?"
-        ),
-        "Sole mobile engineer": tr("Хто допомагатиме з рев’ю мобільного коду та релізами?"),
-        "Migration": tr(
-            "Яку частку часу займає міграція та як вимірюють її вплив на користувачів?"
-        ),
+        "On call": tr("deep.how_often_are_you_on_call_and"),
+        "Client delivery": tr("deep.this_is_client_work_will_you_have"),
+        "Sole mobile engineer": tr("deep.who_will_help_review_mobile_code_and"),
+        "Migration": tr("deep.how_much_time_goes_into_migration_and"),
     }
-    if checks.visa != "не вказано":
+    if checks.visa_specified:
         risks.append(tr("deep.sponsorship") + checks.visa)
     points = (
         f"{row['points']}/100"
         if result.match.technical is not None and row["points"] is not None
-        else tr("замало даних")
+        else tr("deep.limited_data")
     )
     explanation = local(row.get("explanation") or "").splitlines()
     lines = [
-        f"🧠 {title[:120]} · {(row['company'] or tr('компанію не вказано'))[:60]}",
+        f"🧠 {title[:120]} · {(row['company'] or tr('deep.company_unspecified'))[:60]}",
         tr("deep.application_fit_0_1", points, local(result.advice[:180])),
         tr("deep.what_matches")
         + (
             local(", ".join(result.match.hits[:10])[:180])
-            or tr("Явного технічного збігу не знайдено.")
+            or tr("deep.no_clear_technical_match_found")
         ),
         tr("deep.interview_talking_points")
-        + (
-            "\n".join(projects)
-            or tr("Немає прив’язаного прикладу. Добери власний кейс перед розмовою.")
-        ),
+        + ("\n".join(projects) or tr("deep.no_linked_example_pick_a_project_before")),
         tr("deep.prepare_or_verify")
-        + (
-            local(", ".join(gap[:6])[:220])
-            or tr("Поясни одне своє рішення й те, як перевіряв результат.")
-        ),
+        + (local(", ".join(gap[:6])[:220]) or tr("deep.explain_a_decision_and_how_you_verified")),
         tr("deep.career_direction")
         + (
             "\n".join(explanation[:2] + explanation[3:4])[:330]
-            or tr("Уточни, хто ухвалює продуктові рішення.")
+            or tr("deep.ask_who_makes_product_decisions")
         ),
         tr("deep.terms_and_risks") + local(" · ".join(risks)[:360]),
     ]
@@ -270,7 +236,7 @@ def report(home, jid):
             ]
         )
     else:
-        lines.append(source + tr(". Показано локальний розбір."))
+        lines.append(source + tr("deep.showing_local_analysis"))
     latest = lookup(home, jid)
     if not latest or any(
         row[k] != latest[k] for k in ("title", "description", "company", "url", "status", "points")

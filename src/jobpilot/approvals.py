@@ -7,6 +7,7 @@ import secrets
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from enum import StrEnum
 
 from .app import database
 from .boards import canonical
@@ -15,15 +16,19 @@ from .drafts import owner_answers, prepare
 
 TTL = 30 * 60
 ACTIVE = "state IN ('presenting','pending','approved')"
-LABELS = {
-    "presenting": "Перегляд ще готується",
-    "pending": "Очікує підтвердження",
-    "approved": "Підтверджено локально",
-    "expired": "Час минув",
-    "stale": "Версія застаріла",
-    "cancelled": "Скасовано",
-    "unknown": "Результат невідомий, без автоповтору",
-}
+
+
+class ApprovalState(StrEnum):
+    PRESENTING = "presenting"
+    PENDING = "pending"
+    APPROVED = "approved"
+    EXPIRED = "expired"
+    STALE = "stale"
+    CANCELLED = "cancelled"
+    UNKNOWN = "unknown"
+
+
+LABELS = {state: f"approval.status.{state.value}" for state in ApprovalState}
 
 
 @dataclass(frozen=True)
@@ -186,25 +191,25 @@ def decide(home, owner, token, action):
         )
         if not row:
             raise ValueError("invalid review")
-        state = row["state"]
-        if state == "presenting" and action == "unknown":
+        state = ApprovalState(row["state"])
+        if state == ApprovalState.PRESENTING and action == "unknown":
             q("UPDATE approvals SET state='unknown',updated=unixepoch() WHERE token=?", (token,))
-            return "unknown", row["version"], True
-        if state not in ("pending", "approved") or (
-            state == "approved" and action in ("approve", "unknown")
+            return ApprovalState.UNKNOWN, row["version"], True
+        if state not in (ApprovalState.PENDING, ApprovalState.APPROVED) or (
+            state == ApprovalState.APPROVED and action in ("approve", "unknown")
         ):
             return state, row["version"], False
         result = {
-            "approve": "approved",
-            "cancel": "cancelled",
-            "revise": "stale",
-            "unknown": "unknown",
+            "approve": ApprovalState.APPROVED,
+            "cancel": ApprovalState.CANCELLED,
+            "revise": ApprovalState.STALE,
+            "unknown": ApprovalState.UNKNOWN,
         }[action]
         if action == "approve" and not current(home, q, row):
-            result = "stale"
+            result = ApprovalState.STALE
         now = int(time.time())
         if now >= row["expires"]:
-            result = "expired"
+            result = ApprovalState.EXPIRED
         changed = q(
             "UPDATE approvals SET state=?,updated=? WHERE token=? AND state=?",
             (result, now, token, state),
@@ -227,13 +232,15 @@ def history(home, owner):
         )
         records = []
         for row in rows:
-            state = row["state"]
-            if state in ("approved", "pending") and not current(home, q, row):
+            state = ApprovalState(row["state"])
+            if state in (ApprovalState.APPROVED, ApprovalState.PENDING) and not current(
+                home, q, row
+            ):
                 q(
                     "UPDATE approvals SET state='stale',updated=unixepoch() WHERE token=?",
                     (row["token"],),
                 )
-                state = "stale"
+                state = ApprovalState.STALE
             data = json.loads(row["payload"])
             records.append(
                 (

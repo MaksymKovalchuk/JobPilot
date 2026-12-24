@@ -1,13 +1,14 @@
 """Deterministic hints based only on explicit wording in a posting."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
 from defusedxml import ElementTree as ET
 
-from .geography import us_filter
+from .geography import FilterReason, us_filter
+from .i18n import tr
 from .skills import RULES
 
 ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
@@ -45,8 +46,8 @@ class PayState(StrEnum):
 @dataclass
 class Info:
     hidden: str = ""
-    money: str = "Оплату не вказано"
-    mode: str = "Формат не вказано"
+    money: str = field(default_factory=lambda: tr("feedback.reason.pay"))
+    mode: str = field(default_factory=lambda: tr("insights.work_mode_unspecified"))
     geo: str = ""
     english: str = ""
     experience: str = ""
@@ -56,6 +57,13 @@ class Info:
     pay_state: PayState = PayState.UNKNOWN
     salary_listed: bool = False
     comparable: float | None = None
+    filter_reason: FilterReason | None = None
+    us_restricted: bool = False
+    english_optional: bool = False
+
+    def hide(self, reason: FilterReason, message: str) -> None:
+        self.filter_reason = reason
+        self.hidden = message
 
 
 NUM = r"(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d{1,6})(?:[.,]\d{1,2})?"
@@ -114,7 +122,7 @@ def salary(a, text, prefs, rate):
         )
         a.salary_listed = True
         a.money = (
-            ("від " if is_from and not m["high"] else "")
+            (tr("insights.from") + " " if is_from and not m["high"] else "")
             + symbol
             + m["low"]
             + ("–" + m["high"] if m["high"] else "")
@@ -122,15 +130,15 @@ def salary(a, text, prefs, rate):
         if other and symbol == "$":
             a.money = other[1].upper() + " " + a.money
             a.money += (
-                "/рік"
+                tr("insights.year")
                 if annual or (period and period[1].lower() in ("year", "annum"))
-                else " · звірити період"
+                else " " + tr("insights.verify_period")
             )
-            a.pay_note = "Уточнити суму net у євро"
+            a.pay_note = tr("insights.confirm_take_home_pay_in_euros")
             return
         if annual and not period:
-            a.money += "/рік"
-            a.pay_note = "Уточнити суму після податків"
+            a.money += tr("insights.year")
+            a.pay_note = tr("advice.check_take_home_pay")
             return
         if not period:
             if (
@@ -138,14 +146,16 @@ def salary(a, text, prefs, rate):
                 and m.start() > 3
             ):
                 a.salary_listed = False
-                a.money = "Оплату не вказано"
+                a.money = tr("feedback.reason.pay")
                 continue
-            a.money += " · період уточнити"
+            a.money += " " + tr("insights.check_period")
             return
         unit = period[1].lower()
         hours = unit.startswith(("h", "год"))
         year = unit.startswith(("y", "р", "ann"))
-        a.money += "/год" if hours else "/рік" if year else "/міс"
+        a.money += (
+            tr("insights.hour") if hours else tr("insights.year") if year else tr("insights.month")
+        )
         basis = re.search(
             r"\b(net|gross|чистими|до податків)\b", suffix[: period.end() + 12], re.IGNORECASE
         )
@@ -159,7 +169,7 @@ def salary(a, text, prefs, rate):
             suffix[period.end() :],
             re.IGNORECASE,
         ):
-            a.money += " · діапазон уточнити"
+            a.money += " " + tr("insights.check_range")
             return
         net = basis and basis[1].casefold() in ("net", "чистими")
         # Only exact units and explicit tax basis enter report medians.
@@ -171,7 +181,10 @@ def salary(a, text, prefs, rate):
             and not re.search(r"(?:up to|до|maximum)\s*$", prefix, re.IGNORECASE)
             and not is_from
             and number(m["low"]) <= amount
-            and not (re.search(r"EUR|€", m[0], re.IGNORECASE) and re.search(r"USD|\$", m[0], re.IGNORECASE))
+            and not (
+                re.search(r"EUR|€", m[0], re.IGNORECASE)
+                and re.search(r"USD|\$", m[0], re.IGNORECASE)
+            )
         ):
             a.comparable = (number(m["low"]) + amount) / 2
         if (pay.currency, pay.period, pay.basis) != ("EUR", "month", "net"):
@@ -185,7 +198,10 @@ def salary(a, text, prefs, rate):
             if amount * scale < pay.minimum:
                 if not is_from or m["high"]:
                     a.pay_state = PayState.LOW
-                    a.hidden = f"{pay.currency} {pay.minimum} {pay.basis}/{pay.period} > {a.money}"
+                    a.hide(
+                        FilterReason.PAY,
+                        f"{pay.currency} {pay.minimum} {pay.basis}/{pay.period} > {a.money}",
+                    )
             elif number(m["low"]) * scale >= pay.minimum and not upto:
                 a.pay_state = PayState.MATCH
             else:
@@ -207,14 +223,15 @@ def salary(a, text, prefs, rate):
             amount * (160 if hours else 1 / 12 if year else 1) / (rate if symbol == "$" else 1)
         )
         a.pay_note = (
-            f"До ≈ €{ceiling:.0f}/міс"
-            + (" за 160 год" if hours else "")
-            + (" · курс ЄЦБ" if symbol == "$" else "")
-            + " · без перерахунку податків"
+            tr("pay.ceiling", ceiling)
+            + (" " + tr("insights.for_160_hours") if hours else "")
+            + (" " + tr("insights.ecb_rate") if symbol == "$" else "")
+            + " "
+            + tr("insights.taxes_unadjusted")
         )
         if ceiling < pay.minimum:
             a.pay_state = PayState.LOW
-            a.hidden = f"Орієнтовно нижче €{pay.minimum} net/міс"
+            a.hide(FilterReason.PAY, tr("pay.estimate_below", pay.minimum))
         return
 
 
@@ -232,12 +249,12 @@ LEVEL = (
 )
 
 
-def language(body):
+def language_requirement(body):
     screening = re.search(
         r"do you speak english[^?\n]{0,95}\b([ABC][12]) or higher", body, re.IGNORECASE
     )
     if screening:
-        return screening[1].upper()
+        return screening[1].upper(), False
     for pattern in (rf"({LEVEL})[ ,\w-]{{0,18}}?{LANG}", rf"{LANG}[^.;!?]{{0,32}}?({LEVEL})"):
         m = re.search(pattern, body, re.IGNORECASE)
         if m:
@@ -248,11 +265,16 @@ def language(body):
                     re.IGNORECASE,
                 )
             )
-            return LEVELS.get(m[1].lower(), m[1].upper()) + (" (бажано)" if optional else "")
-    return ""
+            return LEVELS.get(m[1].lower(), m[1].upper()), optional
+    return "", False
 
 
-def experience(body):
+def language(body):
+    level, optional = language_requirement(body)
+    return level + (" " + tr("lang.preferred") if optional else "")
+
+
+def experience_requirements(body):
     body = re.split(
         r"requirements|great fit|must have|вимоги|вимога до кандидата",
         body,
@@ -260,7 +282,7 @@ def experience(body):
         maxsplit=1,
     )[-1]
     values = [
-        f"Flutter {m[1]}+ р."
+        ("Flutter", m[1] + "+")
         for m in re.finditer(
             r"Flutter\s+від\s+(\d{1,2})\s+(?:року|років|роки)\b", body, re.IGNORECASE
         )
@@ -277,17 +299,28 @@ def experience(body):
         tail = m[2].lower()
         if not re.search(r"experience|досвід|mobile|flutter|розроб|development", tail):
             continue
-        area = "Flutter" if "flutter" in tail else "Mobile" if "mobile" in tail else "розробка"
+        area = "Flutter" if "flutter" in tail else "Mobile" if "mobile" in tail else "development"
         specific = re.search(
             r"\b(python|typescript|kubernetes|django|fastapi|react native|ml engineering|backend|node\.js)\b",
             tail,
         )
-        if specific and area == "розробка":
+        if specific and area == "development":
             area = {"typescript": "TypeScript", "python": "Python"}.get(
                 specific[1], specific[1].replace(" ", "-")
             )
-        values.append(f"{area} {m[1]} р.")
-    return " · ".join(dict.fromkeys(values[:2]))
+        values.append((area, m[1]))
+    return list(dict.fromkeys(values[:2]))
+
+
+def experience(body):
+    return " · ".join(
+        tr(
+            "experience.duration",
+            tr("experience.general") if area == "development" else area,
+            years,
+        )
+        for area, years in experience_requirements(body)
+    )
 
 
 def analyse(title, body, prefs, rate=None, *, place=""):
@@ -306,7 +339,7 @@ def analyse(title, body, prefs, rate=None, *, place=""):
         text[max(0, service.start() - 22) : service.start()],
         re.IGNORECASE,
     ):
-        a.hidden = "Військова служба"
+        a.hide(FilterReason.MILITARY, tr("filter.military"))
         a.evidence = service[0]
     mode_text = re.sub(
         r"\b(?:no|not) (?:office only|on-?site only|remote|hybrid)\b|remote config|hybrid (?:apps?|applications?|frameworks?|mobile|development)\b",
@@ -322,8 +355,9 @@ def analyse(title, body, prefs, rate=None, *, place=""):
         if "onsite" in prefs.modes:
             a.mode = "On-site"
         else:
-            a.mode = "Лише офіс"
-            a.hidden = a.hidden or "Лише офіс"
+            a.mode = tr("filter.office_only")
+            if not a.filter_reason:
+                a.hide(FilterReason.OFFICE_ONLY, a.mode)
     elif re.search(
         r"\bremote\b|віддален|work from anywhere|home[- ]based", mode_text, re.IGNORECASE
     ):
@@ -339,7 +373,9 @@ def analyse(title, body, prefs, rate=None, *, place=""):
         a.geo = geo[0]
     if prefs.exclude_us_local:
         us_filter(a, title, body, place)
-    a.english = language(body)
+    a.english, a.english_optional = language_requirement(body)
+    if a.english_optional:
+        a.english += " " + tr("lang.preferred")
     a.experience = experience(body)
     skills = [
         "Flutter",

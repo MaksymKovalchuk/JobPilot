@@ -74,7 +74,7 @@ def execute(args, home):
             if not secret or not secret.isascii() or ":" in secret:
                 raise ValueError("invalid key")
             Keyring().set_password(SERVICE, board, secret)
-            print(tr("Ключ збережено у Keychain для однієї дошки."))
+            print(tr("main__.board_api_key_saved_in_keychain"))
         elif args.action == "scan":
             import asyncio
 
@@ -91,7 +91,7 @@ def execute(args, home):
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    print(tr("JobPilot вже запущено."))
+                    print(tr("main__.jobpilot_is_already_running"))
                     return 1
                 try:
                     from .bot import run

@@ -15,6 +15,8 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
+from .i18n import tr
+
 LOCK = Lock()
 STYLES = {
     "name": (22, 26, True, "#142c40", 0),
@@ -42,7 +44,7 @@ def fonts():
             pdfmetrics.registerFont(TTFont("Pilot", str(path / (name + ".ttf"))))
             pdfmetrics.registerFont(TTFont("PilotBold", str(path / (bold + ".ttf"))))
             return
-    raise ValueError("Потрібен Arial або DejaVu Sans.")
+    raise ValueError(tr("documents.arial_or_dejavu_sans_required"))
 
 
 def layout(page, scale):
@@ -74,10 +76,10 @@ def normalize(s):
 def verify(raw, pages):
     pdf = PdfReader(io.BytesIO(raw))
     if len(pdf.pages) != len(pages):
-        raise ValueError("Кількість сторінок PDF змінилася.")
+        raise ValueError(tr("documents.pdf_page_count_changed"))
     for page, lines in zip(pdf.pages, pages, strict=True):
         if normalize(page.extract_text()) != normalize("".join(text for _, text in lines)):
-            raise ValueError("Перевірка тексту PDF не пройшла.")
+            raise ValueError(tr("documents.pdf_text_verification_failed"))
 
 
 def render(pages):
@@ -93,7 +95,7 @@ def render(pages):
                 if blocks[-1][1] >= 34:
                     break
             else:
-                raise ValueError("Забагато тексту для сторінки. Скороти чернетку.")
+                raise ValueError(tr("documents.too_much_text_for_this_page_shorten"))
             for para, y, kind in blocks:
                 para.drawOn(pdf, 44, y)
                 if kind == "section":
