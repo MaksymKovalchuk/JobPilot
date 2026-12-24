@@ -83,3 +83,7 @@ The bot checks two minutes after startup and hourly thereafter. Maintenance runs
 /storage measures private files and process RSS. /health shows SQLite space available for reuse. Database files may stay the same size. Fetching uses five concurrent slots and drops non-matches per feed. There is no fixed memory cap.
 
 After an automatic failure, inspect /health and free disk space. If private/.maintenance-* exists, stop the service and preserve the folder. Its paths mirror private/. Compare with the live files and the latest verified snapshot before restoring missing files. Move the stage outside private/ after reconciliation. Restart and confirm /cleanup to resume automatic maintenance.
+
+## Telegram menu
+
+The five shortcuts are /start, /top, /jobs, /saved and /applications. Open /start for Search, Reports or Settings. In Settings you can pause auto-search or select System to check storage. All existing typed commands still work.

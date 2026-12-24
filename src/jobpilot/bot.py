@@ -19,6 +19,7 @@ from . import (
     browser_ui,
     deep,
     maintenance_ui,
+    menu,
     reports,
     review_ui,
     shortlist,
@@ -70,15 +71,7 @@ COMMANDS = {
 
 
 def commands():
-    return [(k, tr(v)) for k, v in COMMANDS.items()]
-
-
-def help_text():
-    return (
-        tr("JobPilot · Пошук вакансій")
-        + "\n\n"
-        + "\n".join(f"/{k} — {v}" for k, v in commands() if k != "start")
-    )
+    return [(k, tr("menu." + k)) for k in menu.SHORTCUTS]
 
 
 PREVIEW = LinkPreviewOptions(is_disabled=True)
@@ -309,9 +302,14 @@ class Pilot:
         if not self.authorized(update, code):
             return
         language.set(self.lang)
+        if cmd == "/add":
+            return await self.import_post(update, context)
+        await self.dispatch(msg, context, cmd, context.args, unpaired)
+
+    async def dispatch(self, msg, context, cmd, args, unpaired=False):
         home = self.home
         if cmd == "/language":
-            choice = context.args[0].lower() if context.args else ""
+            choice = args[0].lower() if args else ""
             if choice in ("uk", "en"):
                 await self.select_language(context.bot, choice)
                 await msg.reply_text(tr("selected"))
@@ -331,7 +329,10 @@ class Pilot:
         if cmd == "/start":
             if unpaired:
                 await self.update_menu(context.bot)
-            await msg.reply_text(help_text())
+            title, keyboard = menu.page("start", flag(home, "paused") == "1")
+            if unpaired:
+                title += "\n🌐 /language"
+            await msg.reply_text(title, reply_markup=keyboard)
             if unpaired:
                 print(tr("Telegram підключено. Залиш це вікно відкритим."), flush=True)
                 await self.show(context.bot)
@@ -339,11 +340,9 @@ class Pilot:
         if cmd in ("/storage", "/cleanup", "/health"):
             await maintenance_ui.command(self, msg, cmd)
         elif cmd[1:] in reports.DAYS:
-            arg = context.args[0].lower() if cmd == "/skills" and context.args else ""
+            arg = args[0].lower() if cmd == "/skills" and args else ""
             completed = bool(
-                cmd in ("/daily", "/weekly")
-                and context.args
-                and context.args[0].lower() == "previous"
+                cmd in ("/daily", "/weekly") and args and args[0].lower() == "previous"
             )
             text = await asyncio.to_thread(
                 reports.render, home, cmd[1:], track_key=arg, completed=completed
@@ -360,8 +359,6 @@ class Pilot:
                 + "\n".join(NAMES[k] + " · " + ", ".join(v.values()) for k, v in BOARDS.items())
                 + tr("bot.for_other_sources_forward_a_listing_or_use_add")
             )
-        elif cmd == "/add":
-            await self.import_post(update, context)
         elif cmd in ("/pause", "/resume"):
             flag(home, "paused", "1" if cmd == "/pause" else "0")
             await msg.reply_text(
@@ -391,10 +388,10 @@ class Pilot:
                 context.bot, {"/jobs": "new", "/saved": "saved", "/hidden": "review"}[cmd]
             )
         elif cmd == "/draft":
-            if len(context.args) != 1:
+            if len(args) != 1:
                 await msg.reply_text(tr("Вкажи код із перегляду, наприклад /draft 12-abcdef123456"))
                 return
-            version = context.args[0]
+            version = args[0]
             try:
                 jid = int(version.split("-")[0])
                 folder, pack = await asyncio.to_thread(prepare, home, jid, version=version)
@@ -533,6 +530,21 @@ class Pilot:
         language.set(self.lang)
         cb = update.callback_query
         action, _, key = (cb.data or "").partition(":")
+        if action == "nav":
+            await cb.answer()
+            paused = flag(self.home, "paused") == "1"
+            if key in menu.PAGES:
+                title, keyboard = menu.page(key, paused)
+                await cb.edit_message_text(title, reply_markup=keyboard)
+            elif key == "import":
+                await cb.message.reply_text(tr("menu.forward"))
+            elif key in ("pause", "resume"):
+                flag(self.home, "paused", "1" if key == "pause" else "0")
+                title, keyboard = menu.page("settings", key == "pause")
+                await cb.edit_message_text(title, reply_markup=keyboard)
+            elif key in menu.ACTIONS:
+                await self.dispatch(cb.message, context, "/" + key, [])
+            return
         if action == "maint":
             await maintenance_ui.confirm(self, cb, key)
             return

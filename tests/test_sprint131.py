@@ -226,3 +226,44 @@ def test_interrupted(home):
     with pytest.raises(ValueError, match="interrupted"):
         m.execute(home, 12, automatic=True)
     assert stage.exists()
+
+
+def test_compact_menu(home):
+    from types import SimpleNamespace as NS
+
+    from jobpilot import bot, menu
+
+    assert [name for name, _ in bot.commands()] == ["start", "top", "jobs", "saved", "applications"]
+    assert menu.ACTIONS - {"import"} <= bot.COMMANDS.keys()
+    pilot = Pilot(home)
+    cb = AsyncMock()
+    update = NS(
+        effective_user=NS(id=13, is_bot=False),
+        effective_chat=NS(id=13, type="private"),
+        callback_query=cb,
+    )
+    ctx = NS(bot=AsyncMock())
+
+    async def press(key):
+        cb.data = "nav:" + key
+        await pilot.callback(update, ctx)
+
+    async def run():
+        await press("pause")
+        cb.answer.assert_not_awaited()
+        update.effective_chat.id = update.effective_user.id = 12
+        for section in menu.PAGES:
+            await press(section)
+            assert len(cb.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard) <= 5
+        await press("pause")
+        assert flag(home, "paused") == "1"
+        assert "nav:resume" in str(cb.edit_message_text.await_args)
+        await press("resume")
+        assert flag(home, "paused") == "0"
+        await press("cleanup")
+        assert not flag(home, "maintenance_at")
+        cb.message.reply_text.assert_awaited_once()
+        await press("jobs")
+        ctx.bot.send_message.assert_awaited()
+
+    asyncio.run(run())
