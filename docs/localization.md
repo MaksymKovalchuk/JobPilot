@@ -28,4 +28,4 @@ Run the focused checks from the project root.
 ./pilot demo --lang uk
 ```
 
-The first command runs as a separate GitHub Actions step. The full offline suite also checks consent, stale packages, feedback weights and rendering in both languages.
+GitHub Actions runs these tests once as part of the full offline suite. It also checks consent, stale packages, feedback weights and rendering in both languages.

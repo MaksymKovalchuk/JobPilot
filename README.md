@@ -94,7 +94,7 @@ The browser tests require Google Chrome. They run headlessly with intercepted re
 .venv/bin/python -m pytest -q
 ```
 
-CI also checks at least 82% line coverage, five modules with mypy, high-severity Bandit findings, dependency advisories and Git history for secrets. See the [dependency audit policy](SECURITY.md#dependency-audit).
+Pushes and pull requests run the full test suite once on Apple Silicon with an 82% coverage minimum, Ruff, Bandit and Gitleaks. Use **Actions → Offline checks → Run workflow** before a release to include Intel, mypy and the dependency audit. Tags starting with `v` run the same full checks. See the [dependency audit policy](SECURITY.md#dependency-audit).
 
 For the full bot, see the [setup guide](docs/guide-en.md). Read the [data boundaries](SECURITY.md) before connecting an account. The live app uses macOS Keychain and optionally launchd. This project runs from a checkout.
 
@@ -118,4 +118,4 @@ Telegram and the CLI share [English](src/jobpilot/locales/en.json) and [Ukrainia
 
 ## Dependency checks
 
-GitHub Actions audits the application, quality tools and optional encoder every Monday at 07:17 UTC and on each push and pull request. Package installs verify SHA-256 hashes. See [reviewing dependency updates](SECURITY.md#updating-a-dependency).
+GitHub Actions audits the application, quality tools and optional encoder every Monday at 07:17 UTC, on manual runs and on version tags. Weekly checks include mypy and security scans. Package installs verify SHA-256 hashes. See [reviewing dependency updates](SECURITY.md#updating-a-dependency).
