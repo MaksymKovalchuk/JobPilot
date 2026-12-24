@@ -40,6 +40,8 @@ flowchart TD
     Prefs[Local preferences] --> Filter
     Normalize --> Filter
     Filter --> Queue[(SQLite queue and source IDs)]
+    Queue --> Reports[Local reports and skill gaps]
+    Reports --> Telegram
     Queue --> Score[Evaluate skills and hiring constraints separately]
     Facts[Local profile and verified facts] --> Score
     Feedback[Local feedback] --> Rank[Rank recommendations]
@@ -77,6 +79,10 @@ flowchart TD
 | Forwarded alerts | LinkedIn and Wellfound via Telegram. Send one listing with its title, description and direct URL. No mailbox connection or account login is required. |
 
 See [source limits and update intervals](docs/sources.md). The list reflects configured sources. Availability and the number of matching jobs vary.
+
+## Career reports
+
+Use `/daily` and `/weekly` for current results. Compare tracks with `/tracks` and check unconfirmed requirements using `/skills` or `/skills ai_native`. The [report engine](src/jobpilot/reports.py) uses local records without sending a profile or job description to a model. See [how periods and counts work](docs/guide-en.md#career-reports).
 
 ## Verify locally
 

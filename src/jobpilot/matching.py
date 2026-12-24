@@ -43,8 +43,7 @@ def groups(text, vocabulary=()):
             labels.add(term.casefold())
     found = []
     for label, (_, pattern) in rules.items():
-        m = re.search(rf"(?<!\w)(?:{pattern})(?!\w)", text, re.IGNORECASE)
-        if m:
+        for m in re.finditer(rf"(?<!\w)(?:{pattern})(?!\w)", text, re.IGNORECASE):
             found.append((m.start(), m.end(), label))
     state = {"BLoC", "Provider", "Riverpod"}
     alternatives = re.search(
@@ -68,7 +67,15 @@ def groups(text, vocabulary=()):
         else:
             result.append([label])
         end = stop
-    return result
+    # Resolve alternatives before deduplicating. "Dart. Dart or Python"
+    # requires Dart once and does not make Python a second requirement.
+    unique = {frozenset(group): list(dict.fromkeys(group)) for group in reversed(result)}
+    singles = {group[0] for group in unique.values() if len(group) == 1}
+    return [
+        group
+        for group in reversed(unique.values())
+        if len(group) == 1 or not singles.intersection(group)
+    ]
 
 
 def sections(body):

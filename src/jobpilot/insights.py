@@ -55,6 +55,7 @@ class Info:
     pay_note: str = ""
     pay_state: PayState = PayState.UNKNOWN
     salary_listed: bool = False
+    comparable: float | None = None
 
 
 NUM = r"(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d{1,6})(?:[.,]\d{1,2})?"
@@ -161,6 +162,18 @@ def salary(a, text, prefs, rate):
             a.money += " · діапазон уточнити"
             return
         net = basis and basis[1].casefold() in ("net", "чистими")
+        # Only exact units and explicit tax basis enter report medians.
+        unit_name = "hour" if hours else "year" if year else "month"
+        actual = "net" if net else "gross" if basis else None
+        if (
+            (pay.currency, pay.period, pay.basis)
+            == ("USD" if symbol == "$" else "EUR", unit_name, actual)
+            and not re.search(r"(?:up to|до|maximum)\s*$", prefix, re.IGNORECASE)
+            and not is_from
+            and number(m["low"]) <= amount
+            and not (re.search(r"EUR|€", m[0], re.IGNORECASE) and re.search(r"USD|\$", m[0], re.IGNORECASE))
+        ):
+            a.comparable = (number(m["low"]) + amount) / 2
         if (pay.currency, pay.period, pay.basis) != ("EUR", "month", "net"):
             actual = "net" if net else "gross" if basis else None
             if actual != pay.basis or pay.currency != ("USD" if symbol == "$" else "EUR"):

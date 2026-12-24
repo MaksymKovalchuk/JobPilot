@@ -26,7 +26,7 @@ Claude coaching is optional. It requires a configured Claude CLI and may incur c
 
 ## Background operation
 
-Use only one live checkout per macOS account. After pairing, stop the manual process before running `./pilot service-on`. Check `./pilot service-status` or use `./pilot service-off`. Scheduled work requires an awake, connected Mac. The daily shortlist uses Madrid time. Use `./pilot backup` for a local backup and verification. Protect backups like the original workspace.
+Use only one live checkout per macOS account. After pairing, stop the manual process before running `./pilot service-on`. Check `./pilot service-status` or use `./pilot service-off`. Scheduled work requires an awake, connected Mac. Reports use the profile timezone, which defaults to Europe/Madrid. Use `./pilot backup` for a local backup and verification. Protect backups like the original workspace.
 
 ## Career tracks
 
@@ -51,3 +51,22 @@ The mobile example is one preset. For a complete alternative see [analyst profil
 ## Source coverage
 
 Use /sources to see company boards and /status to check recent scans. Arbeitnow and Hacker News are checked at most every three hours. Y Combinator is checked at most every six hours. For LinkedIn and Wellfound, forward one listing at a time with personal details removed. See [the complete source guide](sources.md) and [architecture](../README.md#architecture).
+
+## Career reports
+
+| Command | Period and purpose |
+| --- | --- |
+| /daily | Current local day |
+| /weekly | Seven calendar days including today |
+| /daily previous | Yesterday |
+| /weekly previous | Last completed Monday through Sunday |
+| /tracks | Roles, rated sample size, mean technical match and common gaps over 30 calendar days including today |
+| /skills | Top ten unconfirmed requirements in the same 30-day period |
+| /skills ai_native | Filter to one active primary track. Use /tracks for available keys. |
+| /tuning | Enable or disable each delivery independently |
+
+At 09:00 the bot combines yesterday’s totals with the current /top shortlist. On Mondays at 10:00 it reports on the previous week. The local profile timezone applies. The Mac must be awake and connected. Catch-up runs before 21:00 on the same day for daily reports and through Sunday for the weekly report. /pause suspends both. A manual preview never uses up a scheduled delivery. An uncertain delivery is not repeated automatically.
+
+The raw listing total includes repeat scans. Counts by role include manual imports and use the first local discovery date of each recognized job family. Hidden roles and zero-priority matches are excluded. Saved and skipped jobs stay in the sample. Regional grouping uses a heuristic and can miss or merge similar postings. A listing counts under one primary track. A report combines current skill evidence with the last recorded priority, so it can change after a profile update.
+
+Technical averages exclude unrated roles. Salary medians require three or more explicit comparable amounts per track in the target currency, pay basis and period. Closed ranges use the midpoint. Skill shares use all counted roles in the selected group. The bot highlights a sole unconfirmed requirement only on rated matches with at least two confirmed items. Short descriptions may omit important requirements. Check the original before changing your profile. /gaps keeps the older sample of new and saved jobs. Report commands run locally without a paid model call.

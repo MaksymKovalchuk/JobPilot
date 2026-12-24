@@ -14,7 +14,7 @@ from telegram import LinkPreviewOptions
 from telegram.error import RetryAfter
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from . import application_ui, browser_ui, deep, review_ui, shortlist, tracking
+from . import application_ui, browser_ui, deep, reports, review_ui, shortlist, tracking
 from .app import database, read
 from .boards import BOARDS, NAMES, alert
 from .browser import Assistant
@@ -29,8 +29,12 @@ from .queue import cards, decide, flag, gaps, grouped, ingest, lookup, reclassif
 COMMANDS = {
     "start": "Меню",
     "language": "lang",
+    "daily": "reports.cmd_daily",
+    "weekly": "reports.cmd_weekly",
+    "tracks": "reports.cmd_tracks",
+    "skills": "reports.cmd_skills",
     "top": "Моя добірка до 5 вакансій",
-    "tuning": "Вподобання й щоденна добірка",
+    "tuning": "reports.cmd_tuning",
     "sources": "Джерела вакансій",
     "add": "Імпорт оголошення",
     "scan": "Оновити стрічки",
@@ -229,9 +233,14 @@ class Pilot:
         language.set(self.lang)
         if self.owner and flag(self.home, "paused") != "1":
             await tracking.remind(self.home, context.bot, self.owner)
-        await self.refresh(context.bot)
-        if self.owner:
-            await shortlist.daily(self.home, self.owner, context.bot)
+        try:
+            await self.refresh(context.bot)
+        finally:
+            if self.owner:
+                try:
+                    await shortlist.daily(self.home, self.owner, context.bot)
+                finally:
+                    await shortlist.weekly(self.home, self.owner, context.bot)
 
     async def import_post(self, update, context):
         if not self.authorized(update) or not update.message:
@@ -309,7 +318,18 @@ class Pilot:
                 print(tr("Telegram підключено. Залиш це вікно відкритим."), flush=True)
                 await self.show(context.bot)
             return
-        if cmd in ("/top", "/tuning"):
+        if cmd[1:] in reports.DAYS:
+            arg = context.args[0].lower() if cmd == "/skills" and context.args else ""
+            completed = bool(
+                cmd in ("/daily", "/weekly")
+                and context.args
+                and context.args[0].lower() == "previous"
+            )
+            text = await asyncio.to_thread(
+                reports.render, home, cmd[1:], track_key=arg, completed=completed
+            )
+            await msg.reply_text(text, link_preview_options=PREVIEW)
+        elif cmd in ("/top", "/tuning"):
             text, keyboard = (
                 shortlist.summary(home) if cmd == "/top" else shortlist.settings(home, self.owner)
             )
