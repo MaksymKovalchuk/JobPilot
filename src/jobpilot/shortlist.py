@@ -9,12 +9,12 @@ from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Keyboard
 from telegram.error import BadRequest, Forbidden, RetryAfter, TelegramError
 
-from . import reports
+from . import reports, semantic
 from .app import database, read
 from .approvals import transaction
 from .i18n import local, tr
 from .personal import REASONS, preferences, record, rerank
-from .queue import flag, grouped
+from .queue import flag
 from .review_ui import send
 
 ZONE = ZoneInfo("Europe/Madrid")
@@ -115,8 +115,10 @@ async def callback(home, owner, cb, action, key):
 
 
 def summary(home):
-    rows = grouped(home, "top", 5)
+    rows, ai = semantic.recommend(home)
     lines = [tr("⭐ Персональна добірка · до 5 вакансій")]
+    if ai:
+        lines.append(tr("sem.order"))
     buttons = []
     for i, row in enumerate(rows, 1):
         title = " ".join(row["title"].split())[:72]
@@ -125,6 +127,8 @@ def summary(home):
         reason = detail[1][:150] if len(detail) > 1 else ""
         location = detail[-1][:120] if len(detail) > 2 else ""
         lines.append(f"{i}. {company} · {row['points']}/100\n{title}\n{reason}\n{location}")
+        if row.get("signal"):
+            lines[-1] += "\n" + tr("sem.signal", row["signal"])
         buttons.append([Button(f"{i} · {company}", callback_data=f"pick:{row['id']}")])
     if not buttons:
         return tr(

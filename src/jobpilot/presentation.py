@@ -201,7 +201,7 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
     }[status]
     rows = [links, actions] if actions else [links]
     if status in ("new", "saved"):
-        rows.append([button(tr("🧠 Глибокий аналіз · Claude"), "deep")])
+        rows.append([button(tr("sem.deep"), "deep"), button(tr("sem.similar"), "similar")])
         rows.append(
             [
                 button(tr("📄 Підготувати відгук"), "draft"),

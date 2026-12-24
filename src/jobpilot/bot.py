@@ -8,9 +8,9 @@ import sys
 import time
 from pathlib import Path
 
+from telegram import ForceReply, LinkPreviewOptions
 from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Keyboard
-from telegram import LinkPreviewOptions
 from telegram.error import RetryAfter
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
@@ -22,6 +22,7 @@ from . import (
     menu,
     reports,
     review_ui,
+    semantic,
     shortlist,
     tracking,
 )
@@ -38,6 +39,7 @@ from .queue import cards, decide, flag, gaps, grouped, ingest, lookup, reclassif
 
 COMMANDS = {
     "start": "Меню",
+    "find": "menu.find",
     "language": "lang",
     "daily": "reports.cmd_daily",
     "weekly": "reports.cmd_weekly",
@@ -129,6 +131,8 @@ class Pilot:
         self.expires = time.monotonic() + 600
         self.lock = asyncio.Lock()
         self.assistant = Assistant()
+        self.search_busy = False
+        self.search_prompt = None
         self.analyzing = False
 
     def authorized(self, update, code=None):
@@ -292,6 +296,47 @@ class Pilot:
             return
         await self.show(context.bot, row["status"], single=row)
 
+    async def local_results(self, context, msg, fn, *args):
+        if self.search_busy:
+            await msg.reply_text(tr("sem.busy"))
+            return
+        self.search_busy = True
+
+        async def deliver():
+            try:
+                text, keyboard = await asyncio.to_thread(fn, self.home, *args)
+                await msg.reply_text(text, reply_markup=keyboard, link_preview_options=PREVIEW)
+            finally:
+                self.search_busy = False
+
+        context.application.create_task(deliver())
+
+    async def find(self, context, msg, query="", jid=None):
+        query = " ".join(query.split())
+        if jid is None and (not 2 <= len(query) <= 240 or not any(ch.isalpha() for ch in query)):
+            sent = await msg.reply_text(tr("sem.prompt"), reply_markup=ForceReply())
+            self.search_prompt = (sent.message_id, time.monotonic() + 300)
+            return
+        await self.local_results(context, msg, semantic.search, query, jid)
+
+    async def search_reply(self, update, context):
+        if not self.authorized(update):
+            return
+        msg = update.message
+        if not msg or not msg.reply_to_message:
+            return
+        language.set(self.lang)
+        if not self.search_prompt or msg.reply_to_message.message_id != self.search_prompt[0]:
+            if msg.reply_to_message.text == tr("sem.prompt"):
+                await msg.reply_text(tr("sem.expired"))
+            return
+        _, expiry = self.search_prompt
+        self.search_prompt = None
+        if time.monotonic() >= expiry:
+            await msg.reply_text(tr("sem.expired"))
+            return
+        await self.find(context, msg, msg.text)
+
     async def command(self, update, context):
         msg = update.message
         if not msg:
@@ -308,6 +353,9 @@ class Pilot:
 
     async def dispatch(self, msg, context, cmd, args, unpaired=False):
         home = self.home
+        if cmd == "/find":
+            await self.find(context, msg, " ".join(args))
+            return
         if cmd == "/language":
             choice = args[0].lower() if args else ""
             if choice in ("uk", "en"):
@@ -348,10 +396,10 @@ class Pilot:
                 reports.render, home, cmd[1:], track_key=arg, completed=completed
             )
             await msg.reply_text(text, link_preview_options=PREVIEW)
-        elif cmd in ("/top", "/tuning"):
-            text, keyboard = (
-                shortlist.summary(home) if cmd == "/top" else shortlist.settings(home, self.owner)
-            )
+        elif cmd == "/top":
+            await self.local_results(context, msg, shortlist.summary)
+        elif cmd == "/tuning":
+            text, keyboard = shortlist.settings(home, self.owner)
             await msg.reply_text(text, reply_markup=keyboard, link_preview_options=PREVIEW)
         elif cmd == "/sources":
             await msg.reply_text(
@@ -576,6 +624,10 @@ class Pilot:
         if not key.isascii() or not key.isdigit() or len(key) > 15:
             await cb.answer(tr("Некоректна дія"))
             return
+        if action == "similar":
+            await cb.answer()
+            await self.find(context, cb.message, jid=int(key))
+            return
         if action == "deep":
             if self.analyzing:
                 await cb.answer(tr("Аналіз уже триває. Зачекай на результат."))
@@ -787,6 +839,11 @@ def run(home, setup=False):
     )
     app.add_handler(
         MessageHandler(filters.FORWARDED & (filters.TEXT | filters.CAPTION), pilot.import_post)
+    )
+    app.add_handler(
+        MessageHandler(
+            filters.REPLY & filters.TEXT & ~filters.COMMAND & ~filters.FORWARDED, pilot.search_reply
+        )
     )
     app.add_handler(CommandHandler(list(COMMANDS), pilot.command))
     app.add_handler(CallbackQueryHandler(pilot.callback))

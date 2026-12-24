@@ -105,3 +105,9 @@ Copyright © 2026 Maksym Kovalchuk. Portfolio project, all rights reserved. See 
 ## Local storage
 
 The bot runs weekly maintenance while active. Use /storage for disk usage and process memory, /health for diagnostics and /cleanup for a manual preview. See [retention and recovery](docs/guide-en.md#local-storage) or [зберігання даних](docs/guide-uk.md#локальні-дані).
+
+## Local recommendations and search
+
+Use Start → Search → Search by meaning, or try `/find building payment apps`. Select **Similar** on a current or saved card. The shortlist and daily digest share the same ranking. Existing eligibility and approval rules still apply.
+
+Optional setup on macOS with Python 3.13 uses `.venv/bin/python scripts/install_semantic.py`. It installs the multilingual MiniLM encoder in a separate environment and verifies the downloaded files. Inference runs locally. See [how ranking works](docs/guide-en.md#semantic-search).

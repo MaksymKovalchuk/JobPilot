@@ -75,7 +75,7 @@ Technical averages exclude unrated roles. Salary medians require three or more e
 
 The bot checks two minutes after startup and hourly thereafter. Maintenance runs when seven days have passed since the last successful run, or on the first check. /pause also pauses automatic maintenance. /cleanup previews a manual run. Only the owner can confirm it within ten minutes. The bot checks the plan again before applying it.
 
-- After 24 hours, remove recognized temporary files. The 30-day rule for AI and embedding cache files is reserved for future use.
+- After 24 hours, remove recognized temporary files. The weekly cleanup removes embedding cache files older than 30 days.
 - After 30 days, remove untouched generated draft packages. Keep saved jobs, review drafts, edits, approvals, applications and uncertain deliveries.
 - After 60 days, archive skipped jobs and keep their source keys. After 90 days without updates, archive other eligible listings. Retain IDs and feedback so old buttons cannot target new jobs. Roll scans older than 90 days into totals.
 - Before modifying job data, scan history or drafts, create and test a local snapshot. Keep the latest five verified snapshots and leave unverifiable ones alone.
@@ -87,3 +87,13 @@ After an automatic failure, inspect /health and free disk space. If private/.mai
 ## Telegram menu
 
 The five shortcuts are /start, /top, /jobs, /saved and /applications. Open /start for Search, Reports or Settings. In Settings you can pause auto-search or select System to check storage. All existing typed commands still work.
+
+## Semantic search
+
+In /start select Search → Search by meaning. Reply to the prompt within five minutes, or use `/find mobile banking and payments`. A new prompt invalidates the old one. **Similar** compares a new or saved job with other job families. Search returns up to five results from up to 200 eligible, grouped recommendations seen in the past 14 days. It uses the same score, status and application filters as /top. Use /jobs to see other new jobs. Verify pay, location and other constraints on the job card.
+
+The daily report and /top use the same order. When learning is on, similarity to enabled career tracks and up to five saved examples can add up to six points for ordering only. Displayed profile scores stay unchanged. Disable learning under Settings → Preferences to stop personalized reordering. Manual search still works.
+
+Install with `.venv/bin/python scripts/install_semantic.py` from the project root. The optional [multilingual MiniLM model](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2) and tokenizer use pinned hashes. The worker runs on CPU with a 30-second budget, then exits. It uses up to 128 tokens per title and description excerpt, so it can miss details further down the listing. If unavailable, the bot keeps profile ranking and labels keyword search results.
+
+Telegram handles the messages. JobPilot sends no search text to an external model and does not persist queries. The local cache holds up to 4,096 vectors for listings and standard career tracks. Model files live inside .venv/semantic, separately from the private data counted by /storage.

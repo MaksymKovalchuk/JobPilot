@@ -143,6 +143,6 @@ def doctor(home):
     missing = [k for k, v in prefs.model_dump().items() if v is None or v == {}]
     kind = "DEMO" if any(f.source == "example" for f in profile.facts) else "PRIVATE"
     return (
-        f"JobPilot · Sprint 13.1 · LOCAL · {kind}\nSQLite {head} OK · jobs {count} · facts {len(profile.facts)} · roles {len(prefs.roles)}\nPending: "
+        f"JobPilot · Sprint 13.5 · LOCAL · {kind}\nSQLite {head} OK · jobs {count} · facts {len(profile.facts)} · roles {len(prefs.roles)}\nPending: "
         + (", ".join(missing) or "none")
     )

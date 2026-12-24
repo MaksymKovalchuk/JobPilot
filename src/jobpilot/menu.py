@@ -8,7 +8,7 @@ from .i18n import tr
 SHORTCUTS = ("start", "top", "jobs", "saved", "applications")
 PAGES = {
     "start": (("top", "jobs"), ("saved", "applications"), ("search", "reports"), ("settings",)),
-    "search": (("scan", "hidden"), ("sources", "import"), ("approvals",)),
+    "search": (("find",), ("scan", "hidden"), ("sources", "import"), ("approvals",)),
     "reports": (("daily", "weekly"), ("tracks", "skills"), ("stats",)),
     "settings": (("profile", "gaps"), ("tuning", "schedule"), ("language", "system"), ("pause",)),
     "system": (("status", "health"), ("storage", "cleanup")),

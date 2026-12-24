@@ -34,7 +34,7 @@ def classify(q, jid, post, prefs, rate, profile):
 PRIMARY = """join source_posts s on s.id=(
     select p.id from source_posts p where p.job_id=j.id
     order by (p.source='alert'),(p.source='hn'),p.id limit 1)"""
-FIELDS = """j.*,
+FIELDS = """j.*, (SELECT family FROM recommendations WHERE job_id=j.id) AS family,
     (SELECT points FROM recommendations WHERE job_id=j.id) AS points,
     (SELECT explanation FROM recommendations WHERE job_id=j.id) AS explanation,
     (SELECT learned FROM recommendations WHERE job_id=j.id) AS learned,s.url,s.source,s.description,d.state,
