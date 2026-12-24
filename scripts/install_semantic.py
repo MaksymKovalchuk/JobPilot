@@ -18,6 +18,7 @@ subprocess.run(
         "pip",
         "install",
         "--only-binary=:all:",
+        "--require-hashes",
         "-r",
         root / "requirements-semantic.txt",
     ],

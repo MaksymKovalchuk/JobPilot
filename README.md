@@ -10,7 +10,7 @@ From a source checkout on macOS with Python 3.13 and Git, run the following comm
 
 ```sh
 python3.13 -m venv .venv
-.venv/bin/python -m pip install --only-binary=:all: -r requirements.lock
+.venv/bin/python -m pip install --require-hashes --only-binary=:all: -r requirements.lock
 ./pilot demo
 ```
 
@@ -115,3 +115,7 @@ Optional setup on macOS with Python 3.13 uses `.venv/bin/python scripts/install_
 ## Localization
 
 Telegram and the CLI share [English](src/jobpilot/locales/en.json) and [Ukrainian](src/jobpilot/locales/uk.json) catalogs. The [localization guide](docs/localization.md) explains how to add a message, preserve historical records and run the same checks as CI.
+
+## Dependency checks
+
+GitHub Actions audits the application, quality tools and optional encoder every Monday at 07:17 UTC and on each push and pull request. Package installs verify SHA-256 hashes. See [reviewing dependency updates](SECURITY.md#updating-a-dependency).

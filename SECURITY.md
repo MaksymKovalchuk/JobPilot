@@ -18,7 +18,7 @@ Review staged files and commit metadata. Ignore rules cannot remove previously c
 ```sh
 git diff --cached --stat
 gitleaks git --redact --log-opts=--all .
-pip-audit --no-deps --disable-pip -r requirements.lock
+.quality/bin/python scripts/check_dependencies.py
 ```
 
 The pinned environment includes Pillow through ReportLab. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) affects ImageMath. JobPilot generates text PDFs and does not call ImageMath. Recheck the advisory when updating the lock or adding image processing.
@@ -28,3 +28,15 @@ If credentials may have leaked, revoke them first. Contact the repository owner 
 ## Dependency audit
 
 The CI audit reports CVE-2026-137940 for Pillow 13.0.0 as a warning only while the advisory has no fixed version. JobPilot renders text PDFs and has no direct ImageMath calls. Reassess before adding image processing. A published fix, any other finding or an incomplete audit blocks this check. Keep the runtime lock separate from development tooling.
+
+
+GitHub Actions runs on pushes, pull requests, manual dispatch and Mondays at 07:17 UTC. Dependabot is disabled. There are no automatic changes to project files or installed environments. CI audits all three manifests and fails if a package is missing, skipped or reported at a different version.
+
+## Updating a dependency
+
+1. Review the upstream release and advisory. Change the exact pin in the affected manifest and remove the old hashes for that pin. Include any new transitive requirements. Keep the application, quality tools and optional encoder in separate environments.
+2. From the project root, run `.venv/bin/python scripts/lock_hashes.py requirements.lock` for the application. Substitute `requirements-quality.txt` or `requirements-semantic.txt` for the other environments. This command reads PyPI metadata and rewrites the selected manifest. Inspect the diff before installing. Never regenerate hashes automatically in CI.
+3. Use a clean Python 3.13 virtual environment and install with `python -m pip install --require-hashes --only-binary=:all: -r requirements.lock`. Use the selected filename and run `python -m pip check`. Hashes cover released macOS wheels and platform-independent wheels. They detect changed downloads after review. They cannot establish that the original release was trustworthy.
+4. Run `.quality/bin/python scripts/check_dependencies.py` and the offline suite. The quality environment uses the same install flags with `requirements-quality.txt`. The optional encoder currently requires Apple Silicon on macOS. CI installs it in isolation without downloading model weights.
+
+When a fix for the Pillow advisory appears, update the pin, verify the PDF and consent tests, then remove the exception and its tests. Never dismiss the advisory solely to obtain a green build.

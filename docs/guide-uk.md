@@ -36,7 +36,7 @@
 Потрібні Python 3.12+ (перевірено на 3.13), Git і POSIX-система.
 
     python3 -m venv .venv
-    .venv/bin/python -m pip install -r requirements.lock
+    .venv/bin/python -m pip install --require-hashes --only-binary=:all: -r requirements.lock
     ./pilot init
     ./pilot doctor
 
