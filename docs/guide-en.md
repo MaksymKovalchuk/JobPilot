@@ -47,3 +47,7 @@ The mobile example is one preset. For a complete alternative see [analyst profil
 3. Use an IANA timezone such as UTC for the daily digest. Existing workspaces default to Europe/Madrid. Onsite work requires the onsite mode. For additional USD and EUR targets, comparisons require a matching currency, pay basis and compatible time unit. Unsupported combinations stay unconfirmed.
 4. For flexible English documents, list skill fact IDs in `skill_keys`. Optionally list project fact IDs in `project_keys`. Use the analyst example for required facts. Only include claims you can verify. Omitting skill_keys selects the original mobile template.
 5. Restart the bot after editing, then check /profile and /jobs. Use /add for a description from outside the existing feeds.
+
+## Source coverage
+
+Use /sources to see company boards and /status to check recent scans. Arbeitnow and Hacker News are checked at most every three hours. Y Combinator is checked at most every six hours. For LinkedIn and Wellfound, forward one listing at a time with personal details removed. See [the complete source guide](sources.md) and [architecture](../README.md#architecture).

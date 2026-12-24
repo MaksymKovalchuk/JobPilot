@@ -12,6 +12,9 @@ from defusedxml import ElementTree as ET
 
 SITES = {"djinni": "djinni.co", "dou": "jobs.dou.ua"}
 REMOTE = {
+    "yc": ("https://www.ycombinator.com/jobs", 21600),
+    "hn": ("https://hacker-news.firebaseio.com/v0/jobstories.json", 10800),
+    "arbeitnow": ("https://www.arbeitnow.com/api/job-board-api", 10800),
     "jobicy": ("https://jobicy.com/api/jobs?count=50&industry=dev", 10800),
     "wwr": ("https://weworkremotely.com/categories/remote-programming-jobs.rss", 3600),
     "remotive": ("https://remotive.com/api/remote-jobs?category=software-dev", 21600),
@@ -155,14 +158,25 @@ def pay_check(body, prefs):
     return f"€{n} net/міс · " + ("нижче мінімуму" if n < pay.minimum else "від мінімуму")
 
 
-async def fetch(client, label, url):
+async def download(client, url, limit=4_000_000):
     async with client.stream("GET", url) as r:
         r.raise_for_status()
         data = bytearray()
         async for chunk in r.aiter_bytes():
-            if len(data) + len(chunk) > 4_000_000:
+            if len(data) + len(chunk) > limit:
                 raise ValueError("oversize")
             data.extend(chunk)
+    return bytes(data)
+
+
+async def fetch(client, label, url):
+    from .discovery import hacker_news, listings
+
+    data = await download(client, url)
+    if label == "hn":
+        return await hacker_news(client, data)
+    if label in ("yc", "arbeitnow"):
+        return listings(label, data)
     if label in REMOTE:
         return remote_posts(label, bytes(data))
     if ":" in label:

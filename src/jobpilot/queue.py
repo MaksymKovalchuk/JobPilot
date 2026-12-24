@@ -33,7 +33,7 @@ def classify(q, jid, post, prefs, rate, profile):
 # One deterministic primary per job, preferring the board to user-supplied text.
 PRIMARY = """join source_posts s on s.id=(
     select p.id from source_posts p where p.job_id=j.id
-    order by (p.source='alert'),p.id limit 1)"""
+    order by (p.source='alert'),(p.source='hn'),p.id limit 1)"""
 FIELDS = """j.*,
     (SELECT points FROM recommendations WHERE job_id=j.id) AS points,
     (SELECT explanation FROM recommendations WHERE job_id=j.id) AS explanation,

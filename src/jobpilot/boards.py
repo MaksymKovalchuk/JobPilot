@@ -9,6 +9,9 @@ from urllib.parse import urlsplit
 from .feeds import Post, clean, rank
 
 NAMES = {
+    "hn": "Hacker News",
+    "yc": "Y Combinator",
+    "arbeitnow": "Arbeitnow",
     "jobicy": "Jobicy",
     "wwr": "We Work Remotely",
     "remotive": "Remotive",
@@ -21,6 +24,7 @@ NAMES = {
 }
 BOARDS = {
     "greenhouse": {
+        "wise": "Wise",
         "adyen": "Adyen",
         "asana": "Asana",
         "block": "Block",
@@ -49,6 +53,12 @@ BOARDS = {
         "chime": "Chime",
     },
     "ashby": {
+        "truelayer": "TrueLayer",
+        "railway": "Railway",
+        "resend": "Resend",
+        "langchain": "LangChain",
+        "modal": "Modal",
+        "clerk": "Clerk",
         "1password": "1Password",
         "attio": "Attio",
         "backmarket": "Back Market",
@@ -83,15 +93,26 @@ BOARDS = {
         "photoroom": "Photoroom",
         "revenuecat": "RevenueCat",
     },
-    "lever": {"kyivstar": "Kyivstar", "airalo": "Airalo", "crypto": "Crypto.com", "ciandt": "CI&T"},
+    "lever": {
+        "binance": "Binance",
+        "swissborg": "SwissBorg",
+        "kyivstar": "Kyivstar",
+        "airalo": "Airalo",
+        "crypto": "Crypto.com",
+        "ciandt": "CI&T",
+    },
 }
 ENDPOINTS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{}",
     "lever": "https://api.lever.co/v0/postings/{}?mode=json",
 }
-LOCATED = set(BOARDS) | {"wwr", "remotive", "jobicy"}
+LOCATED = set(BOARDS) | {"wwr", "remotive", "jobicy", "yc", "arbeitnow"}
 LINKS = {
+    "www.arbeitnow.com": r"/jobs/companies/[\w-]+/[\w-]+",
+    "www.ycombinator.com": r"/companies/[\w-]+/jobs/[\w-]+",
+    "www.workatastartup.com": r"/jobs/\d+",
+    "wellfound.com": r"/jobs/\d+(?:-[\w-]+)?",
     "jobicy.com": r"/jobs/\d+-[a-zA-Z0-9_-]+",
     "weworkremotely.com": r"/remote-jobs/[a-zA-Z0-9_-]+",
     "remotive.com": r"/remote-jobs/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+-\d+",
@@ -110,11 +131,16 @@ def canonical(raw):
         url = urlsplit(raw)
     except ValueError:
         return ""
+    if re.fullmatch(r"https://news\.ycombinator\.com/item\?id=[0-9]{1,12}", raw):
+        return raw
     host = {
+        "www.wellfound.com": "wellfound.com",
         "boards.greenhouse.io": "job-boards.greenhouse.io",
         "linkedin.com": "www.linkedin.com",
     }.get(url.netloc, url.netloc)
     path = url.path.rstrip("/")
+    if host == "www.linkedin.com":
+        path = path.removeprefix("/comm") if path.startswith("/comm/jobs/") else path
     if host in ("jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co"):
         path = path.removesuffix("/apply").removesuffix("/application")
     if url.scheme != "https" or host not in LINKS or not re.fullmatch(LINKS[host], path, re.ASCII):
@@ -126,6 +152,8 @@ def canonical(raw):
 
 def identity(raw):
     url = canonical(raw)
+    if url.startswith("https://wellfound.com/jobs/"):
+        return url.split("-", 1)[0]
     if url.startswith("https://djinni.co/jobs/"):
         return url.split("-", 1)[0]
     if url.startswith("https://jobs.ashbyhq.com/"):
@@ -228,11 +256,22 @@ def redact_phone(match):
 
 
 def alert(text, prefs, embedded=()):
+    text = re.sub(
+        r"(?i)(?<![\w./])((?:www\.)?(?:linkedin\.com|wellfound\.com)/)", r"https://\1", text
+    )
     links = {canonical(x.rstrip(".,);]")) for x in [*re.findall(URL, text), *embedded]}
     links.discard("")
     if len(links) > 1:
         raise ValueError("Одна вакансія на повідомлення. Розділи добірку.")
     url = next(iter(links), "")
+    text = re.sub(
+        r"(?im)^[ \t>*]*(?:from:|to:|cc:|bcc:|reply-to:|sent:|date:|intended for |unsubscribe|від:|кому:|this email was intended for ).*$",
+        "",
+        text,
+    )
+    text = re.sub(r"(?im)^[ \t>*]*(?:subject|тема):[ \t*]*", "", text)
+    text = re.sub(r"(?im)^[ \t>*]*(?:hi |hello |dear |привіт )[^,\n]{0,80}(?:,[ \t]*|$)", "", text)
+    text = re.sub(r"(?im)^[ \t>*]*привіт,.*$", "", text)
     text = re.sub(URL, "", text)
     text = re.sub(r"\S+@\S+|(?<!\w)@[\w_]+", "", text)
     text = re.sub(r"\+?\d[\d ().-]{8,}\d", redact_phone, text)

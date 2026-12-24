@@ -28,30 +28,55 @@ Use `/language` to select a language, or type `/language en` or `/language uk`. 
 
 [English setup guide](docs/guide-en.md) · [Українська інструкція](docs/guide-uk.md)
 
-## How a listing becomes an application
+## Architecture
+
+JobPilot runs as a modular monolith on one Mac. Each installation has one Telegram owner and a private SQLite database. You can change careers without editing Python. [Try a data analyst profile](docs/guide-en.md#configure-another-profession) or see [the architecture decision](docs/adr-001-career-profiles.md).
 
 ```mermaid
 flowchart TD
-    A[Public feeds and job boards] --> B[Normalize and group listings]
-    B --> C[(Local SQLite)]
-    C --> D[Rank skills, geography and preferences]
-    D --> E[Owner reviews Telegram shortlist]
-    E --> F[Local CV and letter drafts]
-    E -->|Optional labels only| G[Claude coaching]
-    G --> E
-    F --> H{Review exact package}
-    H -->|Revise| F
-    H -->|Approve| I[Manual handoff or browser assistance]
-    H -->|Authorized Greenhouse board| J[Separate send confirmation]
-    J --> K[Recheck form and consume approval]
-    K --> L[Record delivery result]
-    L --> M[Track interviews separately]
+    Feeds[Scheduled public feeds] --> Normalize[Validate and normalize listings]
+    Alerts[Owner forwards a job] --> Normalize
+    Rules[Career tracks and title packs] --> Filter[Filter by role]
+    Prefs[Local preferences] --> Filter
+    Normalize --> Filter
+    Filter --> Queue[(SQLite queue and source IDs)]
+    Queue --> Score[Evaluate skills and hiring constraints separately]
+    Facts[Local profile and verified facts] --> Score
+    Feedback[Local feedback] --> Rank[Rank recommendations]
+    Score --> Rank
+    Rank --> Telegram[Owner reviews shortlist]
+    Telegram -->|Optional public labels only| AI[Claude coaching]
+    AI --> Telegram
+    Telegram --> Compose[Compose CV and letter]
+    Catalog[Local resume catalog] --> Compose
+    Compose --> Check[Render PDFs and verify extracted text]
+    Check --> Review{Approve exact package}
+    Review -->|Revise| Compose
+    Review -->|Manual| Manual[Owner submits or uses assisted fill]
+    Review -->|Authorized Greenhouse board| Confirm[Separate send confirmation]
+    Confirm --> Gate[Recheck form and consume approval]
+    Gate --> Receipt[(Delivery record)]
+    Manual -->|Owner reports outcome| Receipt
+    Receipt --> Progress[Track interviews separately]
 ```
 
-- **Discovery** combines Djinni and DOU feeds with company boards including Greenhouse, Lever and Ashby. See [source adapters](src/jobpilot/boards.py).
-- **Personalization** separates technical evidence from eligibility and missing information. [Local feedback](src/jobpilot/personal.py) adjusts ranking.
-- **Drafts** use facts from the local profile. The [PDF check](src/jobpilot/documents.py) compares extracted text with the intended text.
-- **Delivery** requires the owner. Chrome can fill supported fields but leaves submission to the user. Direct delivery requires a separately authorized Greenhouse integration. A normal job seeker should expect manual submission.
+| Component | Responsibility |
+| --- | --- |
+| [Discovery](src/jobpilot/discovery.py) and [company boards](src/jobpilot/boards.py) | Fetch fixed public endpoints. Forwarded job links are never fetched by the importer. |
+| [Career policy](src/jobpilot/careers.json) and [routing](src/jobpilot/career.py) | Select which titles to consider. Recognizing a skill does not establish experience. |
+| [Matching](src/jobpilot/matching.py) and [personal ranking](src/jobpilot/personal.py) | Compare requirements with evidence and apply preferences. Unknown hiring conditions remain open. |
+| [Composition](src/jobpilot/composition.py) and [drafts](src/jobpilot/drafts.py) | Select facts in memory, render English documents and bind review to the exact content. |
+| [Delivery](src/jobpilot/applications.py) | Require explicit authorization. Browser assistance leaves submission to the owner. Direct delivery requires a separately authorized Greenhouse integration. |
+
+## Sources
+
+| Intake | Coverage |
+| --- | --- |
+| Automatic | Djinni, DOU, We Work Remotely, Remotive, Jobicy, Arbeitnow, Hacker News job stories and the Y Combinator jobs landing page |
+| Company boards | 27 Greenhouse, 39 Ashby and 6 Lever boards |
+| Forwarded alerts | LinkedIn and Wellfound via Telegram. Send one listing with its title, description and direct URL. No mailbox connection or account login is required. |
+
+See [source limits and update intervals](docs/sources.md). The list reflects configured sources. Availability and the number of matching jobs vary.
 
 ## Verify locally
 
@@ -63,12 +88,10 @@ The browser tests require Google Chrome. They run headlessly with intercepted re
 .venv/bin/python -m pytest -q
 ```
 
+CI also checks at least 82% line coverage, five modules with mypy, high-severity Bandit findings, dependency advisories and Git history for secrets. See the [dependency audit policy](SECURITY.md#dependency-audit).
+
 For the full bot, see the [setup guide](docs/guide-en.md). Read the [data boundaries](SECURITY.md) before connecting an account. The live app uses macOS Keychain and optionally launchd. This project runs from a checkout.
 
 ## Rights
 
 Copyright © 2026 Maksym Kovalchuk. Portfolio project, all rights reserved. See [NOTICE](NOTICE).
-
-## Other careers
-
-[Configure a different profession](docs/guide-en.md#configure-another-profession) using the synthetic analyst example. [Architecture decision](docs/adr-001-career-profiles.md) explains the boundary between search terms, evidence and approved documents. CI includes a coverage floor of 82%, incremental type checking for five modules, high-severity Bandit checks, a dependency audit and a Git history secret scan.
