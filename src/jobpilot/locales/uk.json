@@ -607,5 +607,13 @@
   "__main__.restore_verified_in_a_temporary_workspace_jobs": "Відновлення в тимчасовій папці перевірено · вакансій {0}",
   "__main__.authorized_greenhouse_board_id": "Код авторизованої дошки Greenhouse: ",
   "__main__.employer_s_job_board_api_key_hidden": "Job Board API key від роботодавця (приховано): ",
-  "__main__.telegram_0_check_the_network_and_keychain_to_c": "Telegram: {0}. Перевір мережу та Keychain. Для нового токена: ./pilot setup"
+  "__main__.telegram_0_check_the_network_and_keychain_to_c": "Telegram: {0}. Перевір мережу та Keychain. Для нового токена: ./pilot setup",
+  "career.priority.4": "Максимальний інтерес",
+  "career.priority.3": "Високий інтерес",
+  "career.priority.2": "Середній інтерес",
+  "career.header": "Кар’єрні напрями",
+  "career.also": "Також підходить · ",
+  "Напрям і продукт": "Напрям і продукт",
+  "напрям і продукт": "напрям і продукт",
+  "Додай назву позиції на початку й текст вакансії. Саме посилання я не відкриваю.": "Додай назву позиції на початку й текст вакансії. Саме посилання я не відкриваю."
 }

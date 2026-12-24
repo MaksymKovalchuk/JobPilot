@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 
 from defusedxml import ElementTree as ET
 
@@ -34,6 +35,13 @@ def fx(record):
     return None
 
 
+class PayState(StrEnum):
+    UNKNOWN = "unknown"
+    MATCH = "match"
+    RANGE = "range"
+    LOW = "low"
+
+
 @dataclass
 class Info:
     hidden: str = ""
@@ -45,7 +53,8 @@ class Info:
     stack: str = ""
     evidence: str = ""
     pay_note: str = ""
-    pay_state: str = "unknown"
+    pay_state: PayState = PayState.UNKNOWN
+    salary_listed: bool = False
 
 
 NUM = r"(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d{1,6})(?:[.,]\d{1,2})?"
@@ -102,6 +111,7 @@ def salary(a, text, prefs, rate):
             )
             or suffix.lstrip().startswith("+")
         )
+        a.salary_listed = True
         a.money = (
             ("від " if is_from and not m["high"] else "")
             + symbol
@@ -126,6 +136,7 @@ def salary(a, text, prefs, rate):
                 not re.search(r"salary|wage notice|pay|rate|зарплат|оплата", prefix, re.IGNORECASE)
                 and m.start() > 3
             ):
+                a.salary_listed = False
                 a.money = "Оплату не вказано"
                 continue
             a.money += " · період уточнити"
@@ -140,7 +151,7 @@ def salary(a, text, prefs, rate):
         if basis:
             a.money += " " + basis[1]
         pay = prefs.pay
-        if not pay or (pay.currency, pay.period, pay.basis) != ("EUR", "month", "net"):
+        if not pay:
             return
         if re.match(
             r"\s*(?:[–—-]|to\b|до\b|or\b)\s*(?:[$€]|USD|EUR|\d)",
@@ -150,14 +161,31 @@ def salary(a, text, prefs, rate):
             a.money += " · діапазон уточнити"
             return
         net = basis and basis[1].casefold() in ("net", "чистими")
+        if (pay.currency, pay.period, pay.basis) != ("EUR", "month", "net"):
+            actual = "net" if net else "gross" if basis else None
+            if actual != pay.basis or pay.currency != ("USD" if symbol == "$" else "EUR"):
+                return
+            if hours != (pay.period == "hour"):
+                return
+            scale = (12 if pay.period == "year" else 1) / (12 if year else 1)
+            upto = re.search(r"(?:up to|до|maximum)\s*$", prefix, re.IGNORECASE)
+            if amount * scale < pay.minimum:
+                if not is_from or m["high"]:
+                    a.pay_state = PayState.LOW
+                    a.hidden = f"{pay.currency} {pay.minimum} {pay.basis}/{pay.period} > {a.money}"
+            elif number(m["low"]) * scale >= pay.minimum and not upto:
+                a.pay_state = PayState.MATCH
+            else:
+                a.pay_state = PayState.RANGE
+            return
         if net and symbol == "€" and not hours:
             low = number(m["low"]) / (12 if year else 1)
             high = amount / (12 if year else 1)
             upto = re.search(r"(?:up to|до|maximum)\s*$", prefix, re.IGNORECASE)
             if low >= pay.minimum and (not upto or m["high"]):
-                a.pay_state = "match"
+                a.pay_state = PayState.MATCH
             elif high >= pay.minimum:
-                a.pay_state = "range"
+                a.pay_state = PayState.RANGE
         if is_from and not m["high"]:
             return
         if symbol == "$" and not rate:
@@ -172,7 +200,7 @@ def salary(a, text, prefs, rate):
             + " · без перерахунку податків"
         )
         if ceiling < pay.minimum:
-            a.pay_state = "low"
+            a.pay_state = PayState.LOW
             a.hidden = f"Орієнтовно нижче €{pay.minimum} net/міс"
         return
 
@@ -192,6 +220,11 @@ LEVEL = (
 
 
 def language(body):
+    screening = re.search(
+        r"do you speak english[^?\n]{0,95}\b([ABC][12]) or higher", body, re.IGNORECASE
+    )
+    if screening:
+        return screening[1].upper()
     for pattern in (rf"({LEVEL})[ ,\w-]{{0,18}}?{LANG}", rf"{LANG}[^.;!?]{{0,32}}?({LEVEL})"):
         m = re.search(pattern, body, re.IGNORECASE)
         if m:
@@ -232,6 +265,14 @@ def experience(body):
         if not re.search(r"experience|досвід|mobile|flutter|розроб|development", tail):
             continue
         area = "Flutter" if "flutter" in tail else "Mobile" if "mobile" in tail else "розробка"
+        specific = re.search(
+            r"\b(python|typescript|kubernetes|django|fastapi|react native|ml engineering|backend|node\.js)\b",
+            tail,
+        )
+        if specific and area == "розробка":
+            area = {"typescript": "TypeScript", "python": "Python"}.get(
+                specific[1], specific[1].replace(" ", "-")
+            )
         values.append(f"{area} {m[1]} р.")
     return " · ".join(dict.fromkeys(values[:2]))
 
@@ -240,7 +281,7 @@ def analyse(title, body, prefs, rate=None, *, place=""):
     text = f"{title} {body}"
     a = Info()
     salary(a, body, prefs, rate)
-    if a.money == "Оплату не вказано":
+    if not a.salary_listed:
         salary(a, title, prefs, rate)
     service = re.search(
         r"на військову службу|військова служба за контрактом|служба за контрактом|must enlist|military service required",
@@ -265,8 +306,11 @@ def analyse(title, body, prefs, rate=None, *, place=""):
     elif re.search(
         r"office only|on[- ]?site only|лише з офісу|тільки в офісі", mode_text, re.IGNORECASE
     ):
-        a.mode = "Лише офіс"
-        a.hidden = a.hidden or "Лише офіс"
+        if "onsite" in prefs.modes:
+            a.mode = "On-site"
+        else:
+            a.mode = "Лише офіс"
+            a.hidden = a.hidden or "Лише офіс"
     elif re.search(
         r"\bremote\b|віддален|work from anywhere|home[- ]based", mode_text, re.IGNORECASE
     ):
@@ -306,6 +350,7 @@ def analyse(title, body, prefs, rate=None, *, place=""):
         "AI-assisted",
     ]
 
+    skills += [s for s in RULES if s not in skills]
     a.stack = " · ".join(
         [
             s

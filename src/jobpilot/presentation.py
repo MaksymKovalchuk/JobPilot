@@ -6,6 +6,8 @@ from telegram import InlineKeyboardMarkup as Keyboard
 
 from .advice import review
 from .boards import LOCATED, NAMES, canonical
+from .career import ALL_TRACKS as TRACKS
+from .career import best
 from .i18n import local, tr
 from .insights import analyse
 
@@ -36,6 +38,17 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
     if result:
         english = profile.english
         fit = result.match
+        if profile.vocabulary:
+            custom = [s for s in fit.hits + fit.verify if s in profile.vocabulary]
+            a.stack = " · ".join(dict.fromkeys(custom + a.stack.split(" · "))).strip(" ·")[:220]
+        track, _ = best(result.tracks, fit.hits)
+        if track:
+            lines.append("🧭 " + track.name + " · " + tr("career.priority." + str(track.priority)))
+            if details and len(result.tracks) > 1:
+                lines.append(
+                    tr("career.also")
+                    + ", ".join(TRACKS[k].name for k in result.tracks if TRACKS[k] != track)
+                )
         score = f"{fit.technical}%" if fit.technical is not None else tr("Замало даних")
         lines.append(tr("presentation.b_technical_fit_0_product_1_b", score, result.product_score))
         if row.get("points") is not None and fit.technical is not None:
@@ -43,6 +56,10 @@ def card(row, prefs, english="B1", rate=None, details=False, *, profile=None):
             if row.get("learned"):
                 lines.append(escape(local(row["learned"])))
         lines.append("→ " + escape(local(result.advice)))
+        if track and not details:
+            gaps = [s for s in fit.verify if not s.startswith("English") and s not in result.advice]
+            if gaps:
+                lines.append("🔎 " + escape(local(", ".join(gaps[:3]))))
         if not details and result.product:
             lines.append("✓ " + escape(local(result.product[0][:90])))
         if not details and "Maps" in fit.verify and "картами" not in result.advice:

@@ -31,9 +31,18 @@ class Match:
         return round(100 * self.points / self.maximum)
 
 
-def groups(text):
+def groups(text, vocabulary=()):
+    rules = RULES.copy()
+    labels = {k.casefold() for k in rules}
+    for term in vocabulary:
+        if term.casefold() not in labels:
+            literal = re.escape(term)
+            if len(term) <= 2:
+                literal = f"(?-i:{literal})"
+            rules[term] = (2, r"(?<![+#])" + literal + r"(?![+#])")
+            labels.add(term.casefold())
     found = []
-    for label, (_, pattern) in RULES.items():
+    for label, (_, pattern) in rules.items():
         m = re.search(rf"(?<!\w)(?:{pattern})(?!\w)", text, re.IGNORECASE)
         if m:
             found.append((m.start(), m.end(), label))
@@ -109,18 +118,27 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
         required,
         flags=re.IGNORECASE,
     )
-    core = groups(title + ". " + required)
+    core = groups(title + ". " + required, profile.vocabulary)
     for group in core:
         known = next((s for s in group if s.casefold() in skills), None)
-        add(known or " / ".join(group), max(RULES[s][0] for s in group), bool(known))
+        add(known or " / ".join(group), max(RULES.get(s, (2, ""))[0] for s in group), bool(known))
     for area, years in re.findall(r"(\S+) (\d+)\+? р\.", experience(required)):
         have = profile.years.get(area)
         if have is not None:
             add(f"{area} {have}+ р. (треба {years}+)", 2, have >= int(years))
+        elif area not in ("Flutter", "Mobile", "розробка"):
+            add(f"{area} {years}+ р.", 2, False)
     tech_points, tech_maximum = points, maximum
     technical = round(100 * points / maximum) if len(hits) + len(verify) >= 3 else None
-    level = language(required) or language(
-        re.split(OPTIONAL, body, maxsplit=1, flags=re.IGNORECASE)[0]
+    screening = (
+        language(body)
+        if re.search(r"do you speak english[^?\n]{0,95}\b[ABC][12] or higher", body, re.IGNORECASE)
+        else ""
+    )
+    level = (
+        screening
+        or language(required)
+        or language(re.split(OPTIONAL, body, maxsplit=1, flags=re.IGNORECASE)[0])
     )
     if level[:2] in ("A1", "A2", "B1", "B2", "C1", "C2") and "бажано" not in level:
         add(f"English {level} (профіль {profile.english})", 3, profile.english >= level)
@@ -128,11 +146,11 @@ def evaluate(title: str, body: str, profile: Profile) -> Match:
     if extra:
         extras = [
             s
-            for g in groups(extra)
+            for g in groups(extra, profile.vocabulary)
             for s in g
             if s.casefold() in skills and not any(s in group for group in core)
         ]
-    projects = {}
+    projects: dict[str, dict[str, None]] = {}
     for fact in profile.facts:
         for skill in fact.skills:
             if skill in hits + extras:

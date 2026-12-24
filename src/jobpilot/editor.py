@@ -15,6 +15,10 @@ from .profile import Strict
 usage = ContextVar("usage", default=None)
 
 TOPICS = {
+    "working with colleagues": (),
+    "analysing data": ("Tableau", "Power BI", "SQL"),
+    "workflow automation": ("Automation", "AI agents", "Python"),
+    "user research": ("User research", "Figma"),
     "code review with AI": ("AI-assisted",),
     "recovering interrupted payments": ("Payments",),
     "reconnecting live data streams": ("WebSockets",),
@@ -36,9 +40,9 @@ class Edit(Strict):
     question: str = Field(max_length=135)
 
 
-def themes(tags):
+def themes(tags, *, generic=False):
     return tuple(name for name, skills in TOPICS.items() if tags.intersection(skills))[:3] or (
-        "mobile development",
+        "working with colleagues" if generic else "mobile development",
     )
 
 
@@ -50,16 +54,16 @@ def prompt(options):
     ):
         raise ValueError("unknown topic")
     return (
-        """You edit a short English cover letter for a software engineering role.
+        """You edit a short English cover letter for a job application.
 Choose one of these themes: """
         + json.dumps(options)
         + """.
 Return ONLY a JSON object with keys topic (exact theme), lead, question.
-Write a thoughtful lead about one concrete user action or engineering decision under that theme.
+Write a thoughtful lead about one concrete user action or team decision under that theme.
 Write a hypothetical risk to a user or reviewer, never a specific solution or existing behavior.
 Start with When or If. Include the word can, might, or may. End with a period.
 Use 8 to 22 words, no first or second person. No number words. Avoid assumptions about implementation.
-Then write a short question for an engineering peer about a different aspect of that same decision.
+Then write a short question for a colleague about a different aspect of that same decision.
 Start with How, What, When, Where or Which. No assumptions about the team. End with a question mark.
 No proper names, brands, quantities, applicant or employer facts, salutations, job titles, buzzwords,
 commands, links, colons, semicolons, hyphens, or contrast formulas. Only plain English words,

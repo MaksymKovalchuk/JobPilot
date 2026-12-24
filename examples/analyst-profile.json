@@ -1,0 +1,29 @@
+{
+  "name": "Example Analyst",
+  "title": "Data Analyst",
+  "english": "B2",
+  "skills": [
+    "SQL",
+    "Tableau",
+    "Data validation"
+  ],
+  "vocabulary": [
+    "SQL",
+    "Tableau",
+    "Data validation",
+    "Power BI"
+  ],
+  "facts": [
+    {
+      "id": "reports",
+      "source": "example",
+      "project": "Example Lab",
+      "claim": "I reviewed inventory reports.",
+      "skills": [
+        "SQL",
+        "Tableau",
+        "Data validation"
+      ]
+    }
+  ]
+}

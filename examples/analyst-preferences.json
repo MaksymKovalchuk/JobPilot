@@ -1,0 +1,22 @@
+{
+  "roles": [
+    "Data Analyst"
+  ],
+  "packs": [
+    "analytics"
+  ],
+  "exclude_titles": [
+    "Sales"
+  ],
+  "timezone": "UTC",
+  "modes": [
+    "remote"
+  ],
+  "preferred_regions": [],
+  "pay": {
+    "minimum": 60000,
+    "currency": "USD",
+    "basis": "gross",
+    "period": "year"
+  }
+}

@@ -27,3 +27,23 @@ Claude coaching is optional. It requires a configured Claude CLI and may incur c
 ## Background operation
 
 Use only one live checkout per macOS account. After pairing, stop the manual process before running `./pilot service-on`. Check `./pilot service-status` or use `./pilot service-off`. Scheduled work requires an awake, connected Mac. The daily shortlist uses Madrid time. Use `./pilot backup` for a local backup and verification. Protect backups like the original workspace.
+
+## Career tracks
+
+Use /profile to see active tracks by priority. Set the "tracks" array in your local preferences.json to any subset of the keys below. An empty array keeps the original search.
+
+- Highest priority — mobile_product, ai_native, ai_automation, product.
+- High priority — flutter, agents, founding.
+- Medium priority — python, lead, solutions.
+
+A vacancy can match multiple tracks. The primary track has the most verified core skills, capped at two. Priority breaks ties. Open the details for other matching tracks. The percentage measures coverage of recognized requirements. Using MCP tools and building MCP servers count as separate skills. Sending an application still requires explicit approval.
+
+## Configure another profession
+
+The mobile example is one preset. For a complete alternative see [analyst profile](../examples/analyst-profile.json), [preferences](../examples/analyst-preferences.json) and [resume](../examples/analyst-resume.json). Use the matching three files as templates in a fresh private workspace. Remove the analyst- prefix there. Keep real data out of examples.
+
+1. Enter titles in `roles`. Add `exclude_titles` for unwanted phrases. Use `mobile_fallback` set to false to disable mobile expansion. Without this setting the bot detects mobile roles and tracks. A junior or intern title needs an explicit matching role.
+2. Optional `packs` include backend, frontend, qa, design and analytics. Keep only the desired `tracks` and `packs`. A pack expands the vocabulary and eligible job titles. Only skills and facts count as experience. Add literal terms in `vocabulary` for other professions. One- and two-character terms are case sensitive.
+3. Use an IANA timezone such as UTC for the daily digest. Existing workspaces default to Europe/Madrid. Onsite work requires the onsite mode. For additional USD and EUR targets, comparisons require a matching currency, pay basis and compatible time unit. Unsupported combinations stay unconfirmed.
+4. For flexible English documents, list skill fact IDs in `skill_keys`. Optionally list project fact IDs in `project_keys`. Use the analyst example for required facts. Only include claims you can verify. Omitting skill_keys selects the original mobile template.
+5. Restart the bot after editing, then check /profile and /jobs. Use /add for a description from outside the existing feeds.

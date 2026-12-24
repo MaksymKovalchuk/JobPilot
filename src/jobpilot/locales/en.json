@@ -607,5 +607,13 @@
   "__main__.restore_verified_in_a_temporary_workspace_jobs": "Restore verified in a temporary workspace · jobs {0}",
   "__main__.authorized_greenhouse_board_id": "Authorized Greenhouse board ID: ",
   "__main__.employer_s_job_board_api_key_hidden": "Employer's Job Board API key (hidden): ",
-  "__main__.telegram_0_check_the_network_and_keychain_to_c": "Telegram: {0}. Check the network and Keychain. To change the token, run ./pilot setup"
+  "__main__.telegram_0_check_the_network_and_keychain_to_c": "Telegram: {0}. Check the network and Keychain. To change the token, run ./pilot setup",
+  "career.priority.4": "Top interest",
+  "career.priority.3": "High interest",
+  "career.priority.2": "Medium interest",
+  "career.header": "Career tracks",
+  "career.also": "Also matches · ",
+  "Напрям і продукт": "Track and product",
+  "напрям і продукт": "track and product",
+  "Додай назву позиції на початку й текст вакансії. Саме посилання я не відкриваю.": "Start with the job title and include a description. Links alone are not opened."
 }

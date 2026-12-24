@@ -68,3 +68,7 @@ For the full bot, see the [setup guide](docs/guide-en.md). Read the [data bounda
 ## Rights
 
 Copyright © 2026 Maksym Kovalchuk. Portfolio project, all rights reserved. See [NOTICE](NOTICE).
+
+## Other careers
+
+[Configure a different profession](docs/guide-en.md#configure-another-profession) using the synthetic analyst example. [Architecture decision](docs/adr-001-career-profiles.md) explains the boundary between search terms, evidence and approved documents. CI includes a coverage floor of 82%, incremental type checking for five modules, high-severity Bandit checks, a dependency audit and a Git history secret scan.

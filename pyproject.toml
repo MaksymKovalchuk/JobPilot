@@ -8,3 +8,16 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
+
+[tool.coverage.run]
+source = ["jobpilot"]
+
+[tool.coverage.report]
+fail_under = 82
+
+[tool.mypy]
+files = ["src/jobpilot/career.py", "src/jobpilot/profile.py", "src/jobpilot/matching.py", "src/jobpilot/profile_ui.py", "src/jobpilot/insights.py"]
+follow_imports = "silent"
+[[tool.mypy.overrides]]
+module = ["defusedxml.*"]
+ignore_missing_imports = true

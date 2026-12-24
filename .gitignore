@@ -44,3 +44,6 @@ screenshots/
 playwright-report/
 test-results/
 !src/jobpilot/locales/*.json
+!src/jobpilot/careers.json
+.mypy_cache/
+.quality/

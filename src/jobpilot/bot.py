@@ -23,6 +23,7 @@ from .feeds import scan
 from .i18n import detect, language, local, tr
 from .insights import fx
 from .presentation import card
+from .profile_ui import profile_text
 from .queue import cards, decide, flag, gaps, grouped, ingest, lookup, reclassify, transition
 
 COMMANDS = {
@@ -395,24 +396,7 @@ class Pilot:
             await msg.reply_text(local(await asyncio.to_thread(gaps, home)))
         elif cmd == "/profile":
             profile, p = read(home)
-            pay = (
-                f"{p.pay.minimum} {p.pay.currency} {p.pay.basis}/{p.pay.period}"
-                if p.pay
-                else tr("уточнити")
-            )
-            await msg.reply_text(
-                tr(
-                    "bot.0_english_1_2_3_4_worldwide_relocation_5",
-                    profile.title,
-                    profile.english,
-                    p.work_country or "?",
-                    ", ".join(p.modes),
-                    pay,
-                    tr("так" if p.relocation_worldwide else "уточнити"),
-                )
-                + (tr("bot.us_office_and_us_only_roles_in_hidden") if p.exclude_us_local else "")
-                + "\n".join(p.roles)
-            )
+            await msg.reply_text(profile_text(profile, p))
         elif cmd == "/status":
             state = tr("Пауза") if flag(home, "paused") == "1" else tr("Активний")
             state += " · " + (
@@ -683,7 +667,7 @@ def run(home, setup=False):
             )
             c.exec_driver_sql("UPDATE progress SET reminder='unknown' WHERE reminder='sending'")
             c.exec_driver_sql(
-                "INSERT OR IGNORE INTO settings VALUES('first_day',?)", (shortlist.today(),)
+                "INSERT OR IGNORE INTO settings VALUES('first_day',?)", (shortlist.today(home),)
             )
             c.exec_driver_sql("UPDATE digests SET state='unknown' WHERE state='sending'")
             stuck = c.exec_driver_sql(

@@ -1,0 +1,200 @@
+{
+  "mobile_product": {
+    "name": "Senior Mobile Product Engineer",
+    "priority": 4,
+    "focus": [
+      "Flutter",
+      "Dart",
+      "iOS",
+      "Android",
+      "Swift",
+      "Kotlin"
+    ],
+    "titles": []
+  },
+  "ai_native": {
+    "name": "AI-Native Engineer",
+    "priority": 4,
+    "focus": [
+      "AI agents",
+      "Agent skills",
+      "Agent hooks",
+      "Claude Code",
+      "MCP tools",
+      "MCP server",
+      "LLM APIs"
+    ],
+    "titles": []
+  },
+  "ai_automation": {
+    "name": "AI Automation Engineer",
+    "priority": 4,
+    "focus": [
+      "AI agents",
+      "Automation",
+      "Python",
+      "LLM APIs",
+      "n8n"
+    ],
+    "titles": []
+  },
+  "product": {
+    "name": "Product Engineer",
+    "priority": 4,
+    "focus": [
+      "Python",
+      "TypeScript",
+      "REST",
+      "Architecture",
+      "Releases"
+    ],
+    "titles": []
+  },
+  "flutter": {
+    "name": "Senior Flutter Engineer",
+    "priority": 3,
+    "focus": [
+      "Flutter",
+      "Dart",
+      "BLoC",
+      "Riverpod"
+    ],
+    "titles": []
+  },
+  "agents": {
+    "name": "AI Agent Developer",
+    "priority": 3,
+    "focus": [
+      "AI agents",
+      "Agent skills",
+      "Agent hooks",
+      "Claude Code",
+      "MCP tools",
+      "MCP server",
+      "LLM APIs"
+    ],
+    "titles": []
+  },
+  "founding": {
+    "name": "Founding Engineer",
+    "priority": 3,
+    "focus": [
+      "Architecture",
+      "Releases",
+      "Python",
+      "Flutter",
+      "AI agents"
+    ],
+    "titles": []
+  },
+  "python": {
+    "name": "Python Automation Developer",
+    "priority": 2,
+    "focus": [
+      "Python",
+      "Automation",
+      "Playwright",
+      "REST",
+      "Telegram Bot API",
+      "Webhooks"
+    ],
+    "titles": []
+  },
+  "lead": {
+    "name": "Technical Lead",
+    "priority": 2,
+    "focus": [
+      "Team leadership",
+      "Architecture",
+      "CI/CD",
+      "Code review"
+    ],
+    "titles": []
+  },
+  "solutions": {
+    "name": "AI Solutions Engineer",
+    "priority": 2,
+    "focus": [
+      "LLM APIs",
+      "AI agents",
+      "Python",
+      "REST",
+      "Webhooks"
+    ],
+    "titles": []
+  },
+  "backend": {
+    "name": "Backend Engineer",
+    "priority": 3,
+    "focus": [
+      "Python",
+      "Django",
+      "FastAPI",
+      "PostgreSQL",
+      "Node.js"
+    ],
+    "titles": [
+      "Backend Engineer",
+      "Back End Developer",
+      "Backend Developer",
+      "Back End Engineer"
+    ]
+  },
+  "frontend": {
+    "name": "Frontend Engineer",
+    "priority": 3,
+    "focus": [
+      "React",
+      "TypeScript",
+      "JavaScript"
+    ],
+    "titles": [
+      "Frontend Engineer",
+      "Front End Engineer",
+      "Frontend Developer",
+      "Front End Developer"
+    ]
+  },
+  "qa": {
+    "name": "QA Automation",
+    "priority": 3,
+    "focus": [
+      "Playwright",
+      "pytest",
+      "Python"
+    ],
+    "titles": [
+      "QA Engineer",
+      "QA Automation",
+      "Test Automation Engineer",
+      "SDET"
+    ]
+  },
+  "design": {
+    "name": "Product Designer",
+    "priority": 3,
+    "focus": [
+      "Figma",
+      "Prototyping",
+      "User research"
+    ],
+    "titles": [
+      "Product Designer",
+      "UX Designer",
+      "UI Designer"
+    ]
+  },
+  "analytics": {
+    "name": "Data Analyst",
+    "priority": 3,
+    "focus": [
+      "SQL",
+      "Tableau",
+      "Power BI"
+    ],
+    "titles": [
+      "Data Analyst",
+      "BI Analyst"
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "skill_keys": [
+    "tools"
+  ],
+  "roles": [
+    {
+      "heading": "company",
+      "items": [
+        "report"
+      ],
+      "page": 1
+    }
+  ],
+  "facts": {
+    "name": {
+      "text": "Example Analyst",
+      "tags": [],
+      "source": "example"
+    },
+    "title": {
+      "text": "Data Analyst",
+      "tags": [],
+      "source": "example"
+    },
+    "contact": {
+      "text": "analyst@example.org",
+      "tags": [],
+      "source": "example"
+    },
+    "english": {
+      "text": "My English level is B2.",
+      "tags": [],
+      "source": "example"
+    },
+    "years": {
+      "text": "I have two years of reporting experience.",
+      "tags": [],
+      "source": "example"
+    },
+    "career": {
+      "text": "Inventory reporting",
+      "tags": [],
+      "source": "example"
+    },
+    "summary": {
+      "text": "I help teams find discrepancies in stock reports.",
+      "tags": [],
+      "source": "example"
+    },
+    "intro": {
+      "text": "I work on inventory reports.",
+      "tags": [],
+      "source": "example"
+    },
+    "tools": {
+      "text": "SQL, Tableau and data validation",
+      "tags": [
+        "SQL",
+        "Tableau",
+        "Data validation"
+      ],
+      "source": "example"
+    },
+    "company": {
+      "text": "Example Lab | 2023 - 2025",
+      "tags": [],
+      "source": "example"
+    },
+    "report": {
+      "text": "I wrote SQL checks to find missing stock records before the weekly report.",
+      "tags": [
+        "SQL",
+        "Tableau",
+        "Data validation"
+      ],
+      "source": "example"
+    }
+  }
+}

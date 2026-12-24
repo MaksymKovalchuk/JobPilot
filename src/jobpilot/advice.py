@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from .career import TRACKS, best, routes
 from .insights import Info
 from .matching import Match, evaluate
 from .profile import Preferences, Profile
@@ -11,7 +12,7 @@ from .profile import Preferences, Profile
 PRODUCT = {
     "Ownership": (
         "Відповідальність за продукт",
-        r"own(?:ership of)? (?:the |a |your )?(?:mobile|product|outcome|feature|end.to.end)|end.to.end ownership|take ownership of mobile|own .{1,30}across ios|відповідальність за продукт",
+        r"own work end to end|own(?:ership of)? (?:the |a |your )?(?:mobile|product|outcome|feature|end.to.end)|end.to.end ownership|take ownership of mobile|own .{1,30}across ios|відповідальність за продукт",
     ),
     "Collaboration": (
         "Робота з PM і дизайном",
@@ -282,6 +283,12 @@ class Review:
     advice: str
     priority: int
     highlight: str
+    tracks: tuple[str, ...] = ()
+    requested: frozenset[str] = frozenset()
+    evidenced: frozenset[str] = frozenset()
+    native_required: bool = False
+    mobile: bool = False
+    role: str = ""
 
     @property
     def product_score(self):
@@ -356,7 +363,7 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
         constraints.append("графік " + tz[0])
     if a.mode in ("Remote", "Hybrid") and a.mode.lower() not in p.modes:
         constraints.append("формат поза профілем")
-    if a.mode == "On-site":
+    if a.mode == "On-site" and "onsite" not in p.modes:
         constraints.append("робота в офісі")
     if a.mode == "Hybrid":
         days = re.search(
@@ -367,8 +374,12 @@ def conditions(body: str, a: Info, p: Preferences, place=""):
         if days and p.max_office_days_week is not None and int(days[1]) > p.max_office_days_week:
             constraints.append("забагато офісних днів")
     salary = "Звірити оплату"
-    if p.pay and (p.pay.currency, p.pay.basis, p.pay.period) == ("EUR", "net", "month"):
-        target = f"€{p.pay.minimum} net/міс"
+    if p.pay:
+        target = (
+            f"€{p.pay.minimum} net/міс"
+            if (p.pay.currency, p.pay.basis, p.pay.period) == ("EUR", "net", "month")
+            else f"{p.pay.minimum} {p.pay.currency} {p.pay.basis}/{p.pay.period}"
+        )
         salary = (
             {
                 "match": "Відповідає мінімуму",
@@ -400,8 +411,10 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         for tag in fact.skills:
             projects.setdefault(tag, fact.project)
     relevant = set(match.hits)
+    requested = set()
     for tag, (label, pattern) in PRODUCT.items():
         if re.search(rf"\b(?:{pattern})\b", body, re.IGNORECASE):
+            requested.add(tag)
             if tag in projects:
                 relevant.add(tag)
                 product.append(f"{label} — {projects[tag]}")
@@ -419,6 +432,7 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         or s in ("Maps", "BLE", "Python", "React Native", "Backend at scale")
         or "треба" in s
     ]
+    native = False
     if "Maps" in gaps:
         gaps[gaps.index("Maps")] = "досвід із картами"
     if re.search(
@@ -428,7 +442,12 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         body,
         re.IGNORECASE,
     ):
+        native = True
         gaps.append("глибину нативного досвіду")
+    tracks = routes(title, body, prefs.tracks + prefs.packs)
+    track, _ = best(tracks, match.hits)
+    if not prefs.mobile or track and track not in (TRACKS["mobile_product"], TRACKS["flutter"]):
+        gaps = list(dict.fromkeys(gaps + match.verify))
     concerns = checks.constraints + gaps
     if a.english == "Fluent":
         concerns.append("рівень розмовної англійської")
@@ -437,8 +456,10 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
     if a.hidden or checks.conflict:
         advice = "Низький пріоритет · " + (a.hidden or checks.authorization)
         priority = 0
-    elif re.search(r"\bweb (?:engineer|developer)\b", title, re.IGNORECASE) and not re.search(
-        r"\b(?:mobile|ios|android)\b", title, re.IGNORECASE
+    elif (
+        prefs.mobile
+        and re.search(r"\bweb (?:engineer|developer)\b", title, re.IGNORECASE)
+        and not re.search(r"\b(?:mobile|ios|android)\b", title, re.IGNORECASE)
     ):
         advice = "Суміжна роль · веброзробка зі Flutter"
         priority = 1
@@ -469,4 +490,22 @@ def review(title, body, profile: Profile, prefs: Preferences, a: Info, place="")
         default=None,
     )
     highlight = f"{example.project[:60]} · {example.highlight}" if example else ""
-    return Review(match, product, missing, domain, checks, advice, priority, highlight)
+    from .career import literal_role
+
+    role = next((r for r in prefs.roles if literal_role(r, title)), profile.title)
+    return Review(
+        match,
+        product,
+        missing,
+        domain,
+        checks,
+        advice,
+        priority,
+        highlight,
+        tracks,
+        frozenset(requested),
+        frozenset(requested & projects.keys()),
+        native,
+        prefs.mobile,
+        role,
+    )

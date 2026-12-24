@@ -7,6 +7,7 @@ from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Keyboard
 from telegram.error import TelegramError
 
+from .app import read
 from .approvals import transaction
 from .i18n import local, tr
 from .personal import REASONS, preferences, record, rerank
@@ -116,7 +117,8 @@ def summary(home):
 
 
 async def daily(home, owner, bot, now=None):
-    now = (now or datetime.now(ZONE)).astimezone(ZONE)
+    zone = ZoneInfo(read(home)[1].timezone)
+    now = (now or datetime.now(zone)).astimezone(zone)
     if not owner or not 9 <= now.hour < 21:
         return
     day = now.date().isoformat()
@@ -146,5 +148,5 @@ async def daily(home, owner, bot, now=None):
             q("UPDATE digests SET state=? WHERE day=?", (state, day))
 
 
-def today():
-    return datetime.now(ZONE).date().isoformat()
+def today(home=None):
+    return datetime.now(ZoneInfo(read(home)[1].timezone) if home else ZONE).date().isoformat()

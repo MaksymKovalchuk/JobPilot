@@ -25,7 +25,7 @@ def classify(q, jid, post, prefs, rate, profile):
     measure(q, jid, post, a, result)
     if q("select 1 from events where job_id=? and kind='restored'", (jid,)).scalar():
         return
-    status = "review" if a.hidden else "new"
+    status = "review" if a.hidden or not rank(post, prefs) else "new"
     q("update jobs set status=? where id=? and status in ('new','review')", (status, jid))
     return status
 

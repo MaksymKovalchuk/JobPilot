@@ -84,18 +84,49 @@ def parse(source, raw):
 
 
 def rank(post, prefs):
+    from .career import ALL_TRACKS, EXCLUDE, literal_role, normalize, routes
+
     t = post.title.lower()
+    if any(literal_role(role, t) for role in prefs.exclude_titles):
+        return 0
+    matched = [r for r in prefs.roles if literal_role(r, t)]
+    if re.search(r"\b(intern|junior|trainee|entry level|стажер|стажист|джуніор)\b", normalize(t)):
+        return (
+            4
+            if any(
+                re.search(
+                    r"\b(intern|junior|trainee|entry level|стажер|стажист|джуніор)\b", normalize(r)
+                )
+                for r in matched
+            )
+            else 0
+        )
+    if not prefs.mobile or prefs.packs:
+        found = routes(t, post.body, prefs.packs + prefs.tracks)
+        if matched and (
+            not EXCLUDE.search(normalize(t)) or any(EXCLUDE.search(normalize(r)) for r in matched)
+        ):
+            return 4
+        if found or not prefs.mobile:
+            return max((ALL_TRACKS[k].priority for k in found), default=0)
     if re.search(r"\b(qa|tester|designer|recruiter|тестувальник|recruitment|test automation)\b", t):
         return 0
     if re.search(
         r"\b(qa|tester|designer|recruiter|intern|junior|trainee|тестувальник)\b", t
     ) and not re.search(r"\b(senior|lead)\b", t):
         return 0
+
+    if prefs.tracks:
+        if EXCLUDE.search(normalize(t)):
+            return 0
+        found = routes(t, post.body, prefs.tracks)
+        if found:
+            return max(ALL_TRACKS[k].priority for k in found)
     from .personal import PRODUCT_TITLE, adjacent
 
     if re.search(PRODUCT_TITLE, t):
         return 4 if adjacent(t, post.body) else 0
-    if any(role.lower() in t for role in prefs.roles):
+    if any(literal_role(role, t) for role in prefs.roles):
         return 4
     if "flutter" in t:
         return 3

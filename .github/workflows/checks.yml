@@ -10,6 +10,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.13'
@@ -18,4 +19,13 @@ jobs:
       - run: .venv/bin/python -m pip check
       - run: .venv/bin/ruff check src tests migrations
       - run: ./pilot demo
-      - run: .venv/bin/python -m pytest -q
+      - run: python -m venv .quality
+      - run: .quality/bin/python -m pip install -r requirements-quality.txt
+      - run: .quality/bin/mypy --python-executable .venv/bin/python
+      - run: .quality/bin/bandit -r src -lll -q
+      - run: .quality/bin/python scripts/check_dependencies.py
+      - run: brew install gitleaks
+      - run: gitleaks git --redact --log-opts=--all .
+      - run: .venv/bin/python -m pip install coverage==7.18.0
+      - run: .venv/bin/python -m coverage run -m pytest -q
+      - run: .venv/bin/python -m coverage report

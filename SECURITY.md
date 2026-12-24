@@ -24,3 +24,7 @@ pip-audit --no-deps --disable-pip -r requirements.lock
 The pinned environment includes Pillow through ReportLab. [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) affects ImageMath. JobPilot generates text PDFs and does not call ImageMath. Recheck the advisory when updating the lock or adding image processing.
 
 If credentials may have leaked, revoke them first. Contact the repository owner privately with a redacted report. Keep real application data and credentials out of public issues.
+
+## Dependency audit
+
+The CI audit reports CVE-2026-137940 for Pillow 13.0.0 as a warning only while the advisory has no fixed version. JobPilot renders text PDFs and has no direct ImageMath calls. Reassess before adding image processing. A published fix, any other finding or an incomplete audit blocks this check. Keep the runtime lock separate from development tooling.

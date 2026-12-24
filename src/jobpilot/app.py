@@ -76,10 +76,18 @@ def seed(path, data):
 
 
 def read(home):
-    return (
-        Profile.model_validate_json((home / "profile.json").read_bytes()),
-        Preferences.model_validate_json((home / "preferences.json").read_bytes()),
-    )
+    from .career import PACKS
+
+    profile = Profile.model_validate_json((home / "profile.json").read_bytes())
+    prefs = Preferences.model_validate_json((home / "preferences.json").read_bytes())
+    # A pack declares terms to look for, never skills the candidate possesses.
+    if prefs.packs:
+        profile.vocabulary = list(
+            dict.fromkeys(
+                [*profile.vocabulary, *(term for pack in prefs.packs for term in PACKS[pack].focus)]
+            )
+        )
+    return profile, prefs
 
 
 def init(home):
@@ -135,6 +143,6 @@ def doctor(home):
     missing = [k for k, v in prefs.model_dump().items() if v is None or v == {}]
     kind = "DEMO" if any(f.source == "example" for f in profile.facts) else "PRIVATE"
     return (
-        f"JobPilot · Sprint 10 · LOCAL · {kind}\nSQLite {head} OK · jobs {count} · facts {len(profile.facts)} · roles {len(prefs.roles)}\nPending: "
+        f"JobPilot · Sprint 11.5 · LOCAL · {kind}\nSQLite {head} OK · jobs {count} · facts {len(profile.facts)} · roles {len(prefs.roles)}\nPending: "
         + (", ".join(missing) or "none")
     )

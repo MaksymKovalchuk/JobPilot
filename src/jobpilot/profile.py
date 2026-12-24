@@ -1,6 +1,10 @@
+import re
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .career import PACKS, TRACKS
 
 
 class Strict(BaseModel):
@@ -15,11 +19,12 @@ class Fact(Strict):
     id: str
     project: str
     claim: str
-    source: Literal["cv_v8", "interview", "example"]
+    source: Literal["cv_v8", "interview", "example", "cv", "portfolio", "self_report"]
 
 
 class Profile(Strict):
-    years: dict[Literal["Flutter", "Mobile", "розробка"], int] = Field(default_factory=dict)
+    years: dict[str, int] = Field(default_factory=dict)
+    vocabulary: list[str] = Field(default_factory=list, max_length=100)
     name: str
     title: str
     english: Literal["A1", "A2", "B1", "B2", "C1", "C2"]
@@ -28,6 +33,8 @@ class Profile(Strict):
 
     @model_validator(mode="after")
     def unique_ids(self):
+        if any(len(x) > 64 for x in self.vocabulary) or any(y < 0 for y in self.years.values()):
+            raise ValueError("invalid evidence")
         if len({f.id for f in self.facts}) != len(self.facts):
             raise ValueError("duplicate fact id")
         return self
@@ -41,8 +48,39 @@ class Pay(Strict):
 
 
 class Preferences(Strict):
+    packs: list[str] = Field(default_factory=list)
+    timezone: str = "Europe/Madrid"
+    mobile_fallback: bool | None = None
+    exclude_titles: list[str] = Field(default_factory=list)
+
+    @property
+    def mobile(self) -> bool:
+        if self.mobile_fallback is not None:
+            return self.mobile_fallback
+        return bool(
+            set(self.tracks) & {"mobile_product", "flutter"}
+            or any(
+                re.search(r"\b(mobile|flutter|ios|android|мобільн\w*)\b", r, re.IGNORECASE)
+                for r in self.roles
+            )
+        )
+
+    tracks: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def known_tracks(self):
+        try:
+            ZoneInfo(self.timezone)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError("unknown timezone") from exc
+        if len(set(self.packs)) != len(self.packs) or not set(self.packs) <= PACKS.keys():
+            raise ValueError("invalid career packs")
+        if len(set(self.tracks)) != len(self.tracks) or not set(self.tracks) <= TRACKS.keys():
+            raise ValueError("invalid career tracks")
+        return self
+
     roles: list[str] = Field(min_length=1)
-    modes: list[Literal["remote", "hybrid"]] = Field(min_length=1)
+    modes: list[Literal["remote", "hybrid", "onsite"]] = Field(min_length=1)
     preferred_regions: list[str]
     work_country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
     hybrid_cities: list[str] | None = None
