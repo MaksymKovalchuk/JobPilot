@@ -1,4 +1,4 @@
-"""Refresh reviewed pins from PyPI for supported macOS wheels. Never install packages here."""
+"""Refresh reviewed pins from PyPI for macOS and the Linux audit runner. Never install packages here."""
 
 import json
 import re
@@ -36,7 +36,7 @@ def pins(path, *, require_hashes=True):
 
 
 def hashes(pin):
-    name, version = pin
+    name, version, audit = pin
     url = f"https://pypi.org/pypi/{name}/{version}/json"
     with urlopen(url, timeout=30) as response:  # nosec B310
         data = json.load(response)
@@ -45,7 +45,13 @@ def hashes(pin):
         if item["yanked"] or item["packagetype"] != "bdist_wheel":
             continue
         filename = item["filename"]
-        if "macosx_" not in filename and not filename.endswith("-any.whl"):
+        linux_audit = (
+            audit
+            and "manylinux" in filename
+            and "x86_64" in filename
+            and ("-cp313-cp313-" in filename or "-abi3-" in filename or "-py3-none-" in filename)
+        )
+        if not linux_audit and "macosx_" not in filename and not filename.endswith("-any.whl"):
             continue
         digest = item["digests"]["sha256"]
         if not re.fullmatch("[a-f0-9]{64}", digest):
@@ -61,11 +67,18 @@ def main():
     if not set(files) <= set(LOCKS):
         raise SystemExit("Expected a JobPilot requirements file")
     manifests = {ROOT / f: pins(ROOT / f, require_hashes=False) for f in files}
-    unique = dict.fromkeys(p for deps in manifests.values() for p in deps.items())
+    jobs = {
+        path: [
+            (name, version, path.name == "requirements-quality.txt")
+            for name, version in sorted(deps.items())
+        ]
+        for path, deps in manifests.items()
+    }
+    unique = dict.fromkeys(p for pins_for_path in jobs.values() for p in pins_for_path)
     with ThreadPoolExecutor(max_workers=6) as pool:
         rendered = dict(zip(unique, pool.map(hashes, unique), strict=True))
-    for path, deps in manifests.items():
-        text = "\n".join(rendered[p] for p in sorted(deps.items())) + "\n"
+    for path, deps in jobs.items():
+        text = "\n".join(rendered[p] for p in deps) + "\n"
         path.write_text(text)
         print(path.name, len(deps), "pins")
 
