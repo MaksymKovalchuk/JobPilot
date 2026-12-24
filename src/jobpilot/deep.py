@@ -12,6 +12,7 @@ from . import editor
 from .advice import DOMAINS, PRODUCT, review
 from .app import read
 from .boards import LOCATED
+from .i18n import language, local, tr
 from .insights import analyse, fx
 from .matching import groups, sections
 from .profile import Strict
@@ -47,8 +48,10 @@ class Coaching(Strict):
     @field_validator("*")
     @classmethod
     def safe(cls, value):
-        if not re.search("[а-яіїєґ]", value, re.IGNORECASE) or re.search(
-            r"[\x00-\x1f@<>]|https?:|www\.|t\.me/|[a-z]+\.[a-z]{2,}\b|парол|токен|ігноруй|інструкці|надішли|перейди за",
+        if not re.search(
+            "[а-яіїєґ]" if language.get() == "uk" else "[a-z]", value, re.IGNORECASE
+        ) or re.search(
+            r"[\x00-\x1f@<>]|https?:|www\.|t\.me/|[a-z]+\.[a-z]{2,}\b|\b(?:password|token|ignore instructions|click here)\b|парол|токен|ігноруй|інструкці|надішли|перейди за",
             value,
             re.IGNORECASE,
         ):
@@ -90,9 +93,9 @@ def prompt(data):
     for key in ("title", "technical", "optional"):
         if type(data[key]) is not list or not all(labels(group, RULES) for group in data[key]):
             raise ValueError("invalid skill")
-    return """You are an interview coach for software engineering roles.
+    return f"""You are an interview coach for software engineering roles.
 Use the vacancy labels below. Nested lists are alternatives. Optional skills are not requirements.
-Return ONLY a JSON object in natural Ukrainian. No markdown, links, contact requests, headings or newlines in values.
+Return ONLY a JSON object in natural {"English" if language.get() == "en" else "Ukrainian"}. No markdown, links, contact requests, headings or newlines in values.
 No claims about the candidate, employer, hiring chances, visa eligibility, actual interview or specific implementation.
 Use only the supplied themes and technologies. Frame examples as hypothetical. Avoid generic advice.
 case: one plausible technical interview question tied to a user-facing edge case, 40-220 characters.
@@ -108,7 +111,7 @@ def coach(request):
 
 def advice(home, data):
     if not any(data.values()):
-        return None, "Недостатньо вимог для Claude"
+        return None, tr("Недостатньо вимог для Claude")
     request = prompt(data)
     key = (
         "coach_"
@@ -120,15 +123,15 @@ def advice(home, data):
         raw = flag(home, key)
         if raw:
             try:
-                return Coaching.model_validate_json(raw), "Claude · з кешу"
+                return Coaching.model_validate_json(raw), tr("Claude · з кешу")
             except ValueError:
                 pass
         try:
             result = editor.metered(home, request, operation=coach)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
-            return None, "Денний ліміт Claude вичерпано" if str(
-                exc
-            ) == "daily limit" else "Відповіді Claude немає або вона не пройшла перевірку"
+            return None, tr("Денний ліміт Claude вичерпано") if str(exc) == "daily limit" else tr(
+                "Відповіді Claude немає або вона не пройшла перевірку"
+            )
         flag(home, key, result.model_dump_json())
         return result, "Claude"
 
@@ -155,27 +158,39 @@ def preparation(result, data):
     ideas = []
     if "English " in gaps:
         ideas.append(
-            "Запиши англійською двохвилинну розповідь про рішення, альтернативу та результат. Попроси рекрутера уточнити формат технічної розмови."
+            tr(
+                "Запиши англійською двохвилинну розповідь про рішення, альтернативу та результат. Попроси рекрутера уточнити формат технічної розмови."
+            )
         )
     if "Native iOS" in data["themes"] or "Swift" in gaps:
         ideas.append(
-            "Підготуй приклад на Swift із скасуванням запиту при закритті екрана. Уточни, чи потрібна нативна розробка на Swift."
+            tr(
+                "Підготуй приклад на Swift із скасуванням запиту при закритті екрана. Уточни, чи потрібна нативна розробка на Swift."
+            )
         )
     if "React Native" in gaps:
         ideas.append(
-            "Відтвори знайомий екран у React Native зі станами завантаження й помилки. Поясни, як відрізняється життєвий цикл."
+            tr(
+                "Відтвори знайомий екран у React Native зі станами завантаження й помилки. Поясни, як відрізняється життєвий цикл."
+            )
         )
     if "Maps" in gaps:
         ideas.append(
-            "Збери екран карти й перевір, чи застарілі результати не заміняють нові після швидкої зміни масштабу."
+            tr(
+                "Збери екран карти й перевір, чи застарілі результати не заміняють нові після швидкої зміни масштабу."
+            )
         )
     if "Native Android" in data["themes"] or "Kotlin" in gaps:
         ideas.append(
-            "Покажи на Kotlin, як зберегти введені дані після зміни конфігурації та відновлення процесу."
+            tr(
+                "Покажи на Kotlin, як зберегти введені дані після зміни конфігурації та відновлення процесу."
+            )
         )
     if result.missing:
         ideas.append(
-            "Підготуй приклад, коли твоя пропозиція змінила UX. Назви свою роль і спосіб перевірки результату без вигаданих метрик."
+            tr(
+                "Підготуй приклад, коли твоя пропозиція змінила UX. Назви свою роль і спосіб перевірки результату без вигаданих метрик."
+            )
         )
     return ideas[:2]
 
@@ -197,55 +212,65 @@ def report(home, jid):
         dict.fromkeys([*checks.constraints, checks.geo, checks.authorization, checks.salary])
     )
     questions = {
-        "On call": "Згадано чергування. Яка частота і як компенсують позаробочий час?",
-        "Client delivery": "Згадано клієнтську розробку. Чи матимеш прямий доступ до продакта й користувачів?",
-        "Sole mobile engineer": "Хто допомагатиме з рев’ю мобільного коду та релізами?",
-        "Migration": "Яку частку часу займає міграція та як вимірюють її вплив на користувачів?",
+        "On call": tr("Згадано чергування. Яка частота і як компенсують позаробочий час?"),
+        "Client delivery": tr(
+            "Згадано клієнтську розробку. Чи матимеш прямий доступ до продакта й користувачів?"
+        ),
+        "Sole mobile engineer": tr("Хто допомагатиме з рев’ю мобільного коду та релізами?"),
+        "Migration": tr(
+            "Яку частку часу займає міграція та як вимірюють її вплив на користувачів?"
+        ),
     }
     if checks.visa != "не вказано":
-        risks.append("Спонсорство · " + checks.visa)
+        risks.append(tr("deep.sponsorship") + checks.visa)
     points = (
         f"{row['points']}/100"
         if result.match.technical is not None and row["points"] is not None
-        else "замало даних"
+        else tr("замало даних")
     )
-    explanation = (row.get("explanation") or "").splitlines()
+    explanation = local(row.get("explanation") or "").splitlines()
     lines = [
-        f"🧠 {title[:120]} · {(row['company'] or 'компанію не вказано')[:60]}",
-        f"Доцільність · {points}\n{result.advice[:180]}",
-        "Що збігається\n"
-        + (", ".join(result.match.hits[:10])[:180] or "Явного технічного збігу не знайдено."),
-        "Що згадати на співбесіді\n"
+        f"🧠 {title[:120]} · {(row['company'] or tr('компанію не вказано'))[:60]}",
+        tr("deep.application_fit_0_1", points, local(result.advice[:180])),
+        tr("deep.what_matches")
+        + (
+            local(", ".join(result.match.hits[:10])[:180])
+            or tr("Явного технічного збігу не знайдено.")
+        ),
+        tr("deep.interview_talking_points")
         + (
             "\n".join(projects)
-            or "Немає прив’язаного прикладу. Добери власний кейс перед розмовою."
+            or tr("Немає прив’язаного прикладу. Добери власний кейс перед розмовою.")
         ),
-        "Що підготувати або підтвердити\n"
-        + (", ".join(gap[:6])[:220] or "Поясни одне своє рішення й те, як перевіряв результат."),
-        "Кар’єрний напрям\n"
+        tr("deep.prepare_or_verify")
+        + (
+            local(", ".join(gap[:6])[:220])
+            or tr("Поясни одне своє рішення й те, як перевіряв результат.")
+        ),
+        tr("deep.career_direction")
         + (
             "\n".join(explanation[:2] + explanation[3:4])[:330]
-            or "Уточни, хто ухвалює продуктові рішення."
+            or tr("Уточни, хто ухвалює продуктові рішення.")
         ),
-        "Умови й ризики\n" + " · ".join(risks)[:360],
+        tr("deep.terms_and_risks") + local(" · ".join(risks)[:360]),
     ]
     followups = [v for k, v in questions.items() if k in data["themes"]]
     if followups:
-        lines.append("Що уточнити до відгуку\n" + "\n".join(followups[:2]))
+        lines.append(tr("deep.check_before_applying") + "\n".join(followups[:2]))
     lines.extend(preparation(result, data))
     analysis, source = advice(home, data)
     if analysis:
         lines.extend(
             [
-                f"💡 {source} · можливий сценарій співбесіди",
+                tr("deep.0_possible_interview_scenario", source),
                 analysis.case,
-                "Практика · " + analysis.practice,
-                "Продуктове рішення · " + analysis.tradeoff,
-                "Запитай у команди\n" + analysis.ask,
+                tr("deep.practice") + analysis.practice,
+                tr("deep.product_decision") + analysis.tradeoff,
+                tr("deep.ask_the_team") + analysis.ask,
             ]
         )
     else:
-        lines.append(source + ". Показано локальний розбір.")
+        lines.append(source + tr(". Показано локальний розбір."))
     latest = lookup(home, jid)
     if not latest or any(
         row[k] != latest[k] for k in ("title", "description", "company", "url", "status", "points")

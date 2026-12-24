@@ -6,6 +6,7 @@ from alembic.util.exc import CommandError
 from sqlalchemy.exc import SQLAlchemyError
 
 from .app import ROOT, doctor, init
+from .i18n import language, local, tr
 
 
 def main(argv=None, home=ROOT / "private"):
@@ -26,7 +27,16 @@ def main(argv=None, home=ROOT / "private"):
             "service-status",
         ),
     )
+    cli.add_argument("--lang", choices=["en", "uk"], default="en")
     args = cli.parse_args(argv)
+    token = language.set(args.lang)
+    try:
+        return execute(args, home)
+    finally:
+        language.reset(token)
+
+
+def execute(args, home):
     try:
         if args.action == "demo":
             from .demo import run
@@ -46,7 +56,7 @@ def main(argv=None, home=ROOT / "private"):
         if args.action == "backup":
             from .backup import snapshot
 
-            print(f"Відновлення в тимчасовій папці перевірено · вакансій {snapshot(home)}")
+            print(tr("__main__.restore_verified_in_a_temporary_workspace_jobs", snapshot(home)))
         elif args.action == "greenhouse-key":
             import getpass
 
@@ -57,21 +67,21 @@ def main(argv=None, home=ROOT / "private"):
 
             if not sys.stdin.isatty():
                 raise ValueError("terminal required")
-            board = input("Код авторизованої дошки Greenhouse: ").strip()
+            board = input(tr("__main__.authorized_greenhouse_board_id")).strip()
             if board not in BOARDS["greenhouse"]:
                 raise ValueError("unconfigured board")
-            secret = getpass.getpass("Job Board API key від роботодавця (приховано): ").strip()
+            secret = getpass.getpass(tr("__main__.employer_s_job_board_api_key_hidden")).strip()
             if not secret or not secret.isascii() or ":" in secret:
                 raise ValueError("invalid key")
             Keyring().set_password(SERVICE, board, secret)
-            print("Ключ збережено у Keychain для однієї дошки.")
+            print(tr("Ключ збережено у Keychain для однієї дошки."))
         elif args.action == "scan":
             import asyncio
 
             from .feeds import scan
             from .queue import cards
 
-            print(asyncio.run(scan(home)))
+            print(local(asyncio.run(scan(home))))
             for row in cards(home, "new"):
                 print(row["title"], row["url"])
         elif args.action in ("setup", "run"):
@@ -81,7 +91,7 @@ def main(argv=None, home=ROOT / "private"):
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    print("JobPilot вже запущено.")
+                    print(tr("JobPilot вже запущено."))
                     return 1
                 try:
                     from .bot import run
@@ -89,7 +99,10 @@ def main(argv=None, home=ROOT / "private"):
                     run(home, args.action == "setup")
                 except Exception as exc:  # noqa: BLE001 - never expose Telegram URLs in tracebacks
                     print(
-                        f"Telegram: {type(exc).__name__}. Перевір мережу та Keychain. Для нового токена: ./pilot setup",
+                        tr(
+                            "__main__.telegram_0_check_the_network_and_keychain_to_c",
+                            type(exc).__name__,
+                        ),
                         file=sys.stderr,
                     )
                     return 1

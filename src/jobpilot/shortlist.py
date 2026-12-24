@@ -8,6 +8,7 @@ from telegram import InlineKeyboardMarkup as Keyboard
 from telegram.error import TelegramError
 
 from .approvals import transaction
+from .i18n import local, tr
 from .personal import REASONS, preferences, record, rerank
 from .queue import flag, grouped
 from .review_ui import send
@@ -16,7 +17,9 @@ ZONE = ZoneInfo("Europe/Madrid")
 
 
 def skip_buttons(jid):
-    buttons = [Button(label, callback_data=f"reason:{jid}:{key}") for key, label in REASONS.items()]
+    buttons = [
+        Button(tr(label), callback_data=f"reason:{jid}:{key}") for key, label in REASONS.items()
+    ]
     return Keyboard([buttons[i : i + 2] for i in range(0, len(buttons), 2)])
 
 
@@ -42,26 +45,26 @@ def settings(home, owner):
         ).scalar()
         latest = q("SELECT day,state FROM digests ORDER BY day DESC LIMIT 1").first()
     lines = [
-        f"Твої вподобання · {count} ролей",
-        "Дві схожі оцінки дають першу поправку. Загальний вплив до ±8 балів.",
+        tr("shortlist.your_preferences_0_roles", count),
+        tr("Дві схожі оцінки дають першу поправку. Загальний вплив до ±8 балів."),
     ]
-    lines.extend(f"{value} · {weight:+d}" for (_, value), weight in sorted(weights.items()))
+    lines.extend(f"{local(value)} · {weight:+d}" for (_, value), weight in sorted(weights.items()))
     if latest and latest[1] != "sent":
-        lines.append(f"Доставку за {latest[0]} не підтверджено. Переглянь /top.")
+        lines.append(tr("shortlist.delivery_for_0_unconfirmed_check_top", latest[0]))
     rows = []
-    for key, title in (("learning", "Навчання"), ("daily", "Добірка о 09:00 за Мадридом")):
+    for key, title in (("learning", tr("Навчання")), ("daily", tr("Добірка о 09:00 за Мадридом"))):
         on = flag(home, key) != "0"
-        lines.append(title + " · " + ("увімкнено" if on else "вимкнено"))
+        lines.append(title + " · " + (tr("увімкнено") if on else tr("вимкнено")))
         rows.append(
             [
                 Button(
-                    ("Вимкнути " if on else "Увімкнути ")
-                    + ("навчання" if key == "learning" else "добірку"),
+                    (tr("shortlist.disable") if on else tr("shortlist.enable"))
+                    + (tr("навчання") if key == "learning" else tr("добірку")),
                     callback_data=f"tune:{key}:{int(not on)}",
                 )
             ]
         )
-    lines.append("Пауза /pause зупиняє автоматичні повідомлення. Перегляд зараз — /top.")
+    lines.append(tr("Пауза /pause зупиняє автоматичні повідомлення. Перегляд зараз — /top."))
     return "\n".join(lines), Keyboard(rows)
 
 
@@ -74,37 +77,41 @@ async def callback(home, owner, cb, action, key):
             and len(name) < 16
             and reason(home, owner, int(name), value)
         ):
-            await cb.answer("Дія вже неактуальна")
+            await cb.answer(tr("Дія вже неактуальна"))
             return
-        await cb.answer("Збережено · " + REASONS[value])
+        await cb.answer(tr("shortlist.saved") + tr(REASONS[value]))
         await cb.edit_message_reply_markup(reply_markup=None)
         return
     if name not in ("learning", "daily") or value not in ("0", "1"):
-        await cb.answer("Некоректна дія")
+        await cb.answer(tr("Некоректна дія"))
         return
     with transaction(home, owner) as q:
         q("INSERT OR REPLACE INTO settings VALUES(?,?)", (name, value))
         if name == "learning":
             rerank(q)
-    await cb.answer("Збережено")
+    await cb.answer(tr("Збережено"))
     text, keyboard = settings(home, owner)
     await cb.edit_message_text(text, reply_markup=keyboard)
 
 
 def summary(home):
     rows = grouped(home, "top", 5)
-    lines = ["⭐ Персональна добірка · до 5 вакансій"]
+    lines = [tr("⭐ Персональна добірка · до 5 вакансій")]
     buttons = []
     for i, row in enumerate(rows, 1):
         title = " ".join(row["title"].split())[:72]
-        company = " ".join((row["company"] or "Компанію не вказано").split())[:42]
+        company = " ".join((row["company"] or tr("Компанію не вказано")).split())[:42]
         lines.append(
-            f"{i}. {company} · {row['points']}/100\n{title}\n{row['explanation'].splitlines()[1]}\n{row['explanation'].splitlines()[-1]}"
+            f"{i}. {company} · {row['points']}/100\n{title}\n{local(row['explanation']).splitlines()[1]}\n{local(row['explanation']).splitlines()[-1]}"
         )
         buttons.append([Button(f"{i} · {company}", callback_data=f"pick:{row['id']}")])
     if not buttons:
-        return "Поки немає достатньо даних для добірки. Усі нерозглянуті вакансії — /jobs.", None
-    lines.append("Бали показують доцільність відгуку. Відкрий картку, щоб звірити вимоги та умови.")
+        return tr(
+            "Поки немає достатньо даних для добірки. Усі нерозглянуті вакансії — /jobs."
+        ), None
+    lines.append(
+        tr("Бали показують доцільність відгуку. Відкрий картку, щоб звірити вимоги та умови.")
+    )
     return "\n\n".join(lines), Keyboard(buttons)
 
 

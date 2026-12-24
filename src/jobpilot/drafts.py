@@ -12,6 +12,7 @@ from . import editor
 from .advice import DOMAINS, PRODUCT
 from .app import read
 from .documents import render
+from .i18n import tr
 from .matching import evaluate, groups, sections
 from .profile import Strict
 from .queue import lookup
@@ -446,28 +447,30 @@ def preview(folder, pack):
     covered = len(ats["covered"])
     total = covered + len(ats["missing"])
     lines = [
-        "Чернетка · " + pack["job"]["title"][:130],
-        "PDF · текст і порядок читання перевірено",
-        "Формат · " + ", ".join(("✓ " if v else "✗ ") + k for k, v in ats["checks"].items()),
-        f"Ключові вимоги в CV · {covered}/{total}" if total else "Недостатньо вимог для порівняння",
+        tr("drafts.draft") + pack["job"]["title"][:130],
+        tr("PDF · текст і порядок читання перевірено"),
+        tr("drafts.format")
+        + ", ".join(("✓ " if v else "✗ ") + k for k, v in ats["checks"].items()),
+        tr("drafts.key_requirements_in_cv_0_1", covered, total)
+        if total
+        else tr("Недостатньо вимог для порівняння"),
     ]
     if ats["missing"]:
-        lines.append("Не знайдено в CV · " + ", ".join(ats["missing"]))
-    lines += ["", "Супровідний лист", pack["letter_text"]]
+        lines.append(tr("drafts.missing_from_cv") + ", ".join(ats["missing"]))
+    lines += ["", tr("Супровідний лист"), pack["letter_text"]]
     if pack.get("editor"):
         lines[0] = "Claude · " + pack["editor"]["topic"] + "\n" + lines[0]
-    lines.append("\nКод · " + folder.name)
+    lines.append(tr("drafts.code") + folder.name)
     yield "\n".join(lines)
-    yield "Варіанти відповідей\n\n" + "\n\n".join(q + "\n" + v for q, v in pack["answers"].items())
+    yield tr("drafts.suggested_answers") + "\n\n".join(
+        q + "\n" + v for q, v in pack["answers"].items()
+    )
     answers = owner_answers(folder, pack)
-    block = "Уточни для цієї вакансії. Текст оголошення може містити сторонні запитання. Не додавай документи чи секрети.\n"
+    block = tr("drafts.clarify_for_this_job_listings_can_include_thir")
     for i, q in enumerate(pack["questions"], 1):
         entry = f"\n{i}. {q}" + ("\n✓ " + answers[i] if i in answers else "")
         if len(block) + len(entry) > 3000:
             yield block
             block = ""
         block += entry
-    yield (
-        block
-        + f"\n\nВідповідь для цього пакета, наприклад\n/answer {folder.name} 1 Твоя відповідь\nРоботодавцю нічого не надіслано."
-    )
+    yield (block + tr("drafts.answer_for_this_package_e_g_answer_0_1_your_an", folder.name))

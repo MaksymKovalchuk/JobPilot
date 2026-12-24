@@ -10,6 +10,7 @@ from telegram import LinkPreviewOptions
 from telegram.error import TelegramError
 
 from . import approvals
+from .i18n import tr
 
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
@@ -19,14 +20,13 @@ def deadline(timestamp):
 
 
 def instructions(version):
-    return (
-        f"Редагування фінального пакета {version}\n"
-        f"/edit {version} letter Новий текст усього листа\n"
-        f"/edit {version} q1 Нова відповідь\n"
-        "Для стандартних полів q1–q4 введи - замість відповіді, щоб вилучити поле. reset повертає оригінал.\n"
-        f"/answer {version} 1 Відповідь на уточнення\n"
-        f"Перегляд полів із PDF у Telegram — /review {version}\n"
-        "Твої правки застосовуються до фінального пакета. Після зміни потрібна нова згода."
+    return tr(
+        "review_ui.edit_final_package_0_edit_1_letter_new_full_le",
+        version,
+        version,
+        version,
+        version,
+        version,
     )
 
 
@@ -41,12 +41,20 @@ async def show(home, bot, owner, version):
         token, snap, expires = await asyncio.to_thread(approvals.begin, home, owner, version)
     except (ValueError, KeyError, OSError) as exc:
         reason = {
-            "missing recipient": f"Вкажи роботодавця через /edit {version} company Назва компанії, потім /review {version}",
-            "missing listing": "Немає перевіреного посилання на оголошення. Підтвердження недоступне.",
-            "already approved": "Цей пакет уже погоджено. Переглянути або відкликати — /approvals",
+            "missing recipient": tr(
+                "review_ui.set_the_employer_via_edit_0_company_company_na", version, version
+            ),
+            "missing listing": tr(
+                "Немає перевіреного посилання на оголошення. Підтвердження недоступне."
+            ),
+            "already approved": tr(
+                "Цей пакет уже погоджено. Переглянути або відкликати — /approvals"
+            ),
         }.get(
             str(exc),
-            "Пакет неактуальний або файли змінилися. Відкрий /jobs чи /saved та підготуй новий перегляд.",
+            tr(
+                "Пакет неактуальний або файли змінилися. Відкрий /jobs чи /saved та підготуй новий перегляд."
+            ),
         )
         await send(bot, owner, reason)
         return
@@ -56,14 +64,22 @@ async def show(home, bot, owner, version):
         await send(
             bot,
             owner,
-            f"Пакет {mark} · {version}\nРоботодавець · {data['recipient']}\nВакансія · {data['title']}\n{data['url']}\n\nЛокальна форма v1. Поля сайту ще не звірено. Це згода лише на вміст пакета.\n\nСупровідний лист\n{data['letter']}",
+            tr(
+                "review_ui.package_0_1_employer_2_job_3_4_local_form_v1_s",
+                mark,
+                version,
+                data["recipient"],
+                data["title"],
+                data["url"],
+                data["letter"],
+            ),
         )
-        block = f"Поля пакета {mark}"
+        block = tr("review_ui.package_fields_0", mark)
         for field, question, answer in data["fields"]:
             item = f"\n\n{field} · {question}\n{answer}"
             if len((block + item).encode("utf-16-le")) > 7600:
                 await send(bot, owner, block)
-                block = f"Поля пакета {mark} · продовження"
+                block = tr("review_ui.package_fields_0_continued", mark)
             block += item
         await send(bot, owner, block)
         for name, raw in zip(data["files"], (snap.cv, snap.letter), strict=True):
@@ -72,44 +88,50 @@ async def show(home, bot, owner, version):
             )
         keyboard = Keyboard(
             [
-                [Button("✅ Підтвердити пакет", callback_data="approve:" + token)],
+                [Button(tr("✅ Підтвердити пакет"), callback_data="approve:" + token)],
                 [
-                    Button("✏️ Редагувати", callback_data="revise:" + token),
-                    Button("Скасувати", callback_data="cancel:" + token),
+                    Button(tr("✏️ Редагувати"), callback_data="revise:" + token),
+                    Button(tr("Скасувати"), callback_data="cancel:" + token),
                 ],
             ]
         )
         await send(
             bot,
             owner,
-            f"Пакет {mark} · {data['recipient']}\n{data['title']}\n"
-            f"Вкладення · CV.pdf і Cover_Letter.pdf\nПолів · {len(data['fields'])} · Без відповіді, не включено · {data['omitted']}\n"
-            f"Діє до {deadline(expires)}\nПідтвердження не надсилає заявку роботодавцю.",
+            tr(
+                "review_ui.package_0_1_2_attachments_cv_pdf_and_cover_let",
+                mark,
+                data["recipient"],
+                data["title"],
+                len(data["fields"]),
+                data["omitted"],
+                deadline(expires),
+            ),
             keyboard,
         )
     except (Exception, asyncio.CancelledError):
         await asyncio.to_thread(approvals.decide, home, owner, token, "unknown")
         raise
     if not await asyncio.to_thread(approvals.delivered, home, owner, token):
-        await send(bot, owner, "Пакет змінився під час перегляду. Перевір /approvals.")
+        await send(bot, owner, tr("Пакет змінився під час перегляду. Перевір /approvals."))
 
 
 async def action(home, bot, owner, cb, verb, key):
     if verb == "final":
-        await cb.answer("Готую фінальний перегляд")
+        await cb.answer(tr("Готую фінальний перегляд"))
         await show(home, bot, owner, key)
         return
     try:
         state, version, changed = await asyncio.to_thread(approvals.decide, home, owner, key, verb)
     except ValueError:
-        await cb.answer("Невідома версія")
+        await cb.answer(tr("Невідома версія"))
         return
     try:
-        await cb.answer(approvals.LABELS[state])
+        await cb.answer(tr(approvals.LABELS[state]))
     except TelegramError:
         # The transaction has committed even if Telegram expired its callback.
         if not changed:
-            await send(bot, owner, approvals.LABELS[state] + " · /approvals")
+            await send(bot, owner, tr(approvals.LABELS[state]) + " · /approvals")
     if not changed:
         return
     if verb == "revise" and state == "stale":
@@ -118,11 +140,11 @@ async def action(home, bot, owner, cb, verb, key):
         await send(
             bot,
             owner,
-            f"✅ Пакет {version} погоджено локально. Заявку не надіслано. Статус — /approvals",
+            tr("review_ui.package_0_approved_locally_nothing_submitted_s", version),
             Keyboard(
                 [
-                    [Button("Перевірити форму · PDF у чаті", callback_data="form:" + key)],
-                    [Button("Відкликати згоду", callback_data="cancel:" + key)],
+                    [Button(tr("Перевірити форму · PDF у чаті"), callback_data="form:" + key)],
+                    [Button(tr("Відкликати згоду"), callback_data="cancel:" + key)],
                 ]
             ),
         )
@@ -130,7 +152,11 @@ async def action(home, bot, owner, cb, verb, key):
         await send(
             bot,
             owner,
-            f"{approvals.LABELS[state]} · {version}\nЗаявку не надіслано. Статус — /approvals",
+            tr(
+                "review_ui.0_1_nothing_submitted_status_approvals",
+                tr(approvals.LABELS[state]),
+                version,
+            ),
         )
 
 
@@ -139,19 +165,23 @@ async def command(home, bot, owner, cmd, text):
     if cmd == "/approvals":
         records = await asyncio.to_thread(approvals.history, home, owner)
         lines = (
-            ["Останні пакети · лише локальне погодження"]
+            [tr("Останні пакети · лише локальне погодження")]
             if records
-            else ["Пакетів ще немає. Почни з /jobs."]
+            else [tr("Пакетів ще немає. Почни з /jobs.")]
         )
         buttons = []
         for token, state, version, company, title, expires, mark in records:
             lines.append(
-                f"{company[:50]} · {title[:70]}\n{approvals.LABELS[state]} · {mark}\n{version} · {deadline(expires)}"
+                f"{company[:50]} · {title[:70]}\n{tr(approvals.LABELS[state])} · {mark}\n{version} · {deadline(expires)}"
             )
             if state == "approved":
-                buttons.append([Button("Форма й PDF · " + mark, callback_data="form:" + token)])
+                buttons.append(
+                    [Button(tr("review_ui.form_and_pdfs") + mark, callback_data="form:" + token)]
+                )
             if state in ("pending", "approved"):
-                buttons.append([Button(f"Скасувати · {mark}", callback_data="cancel:" + token)])
+                buttons.append(
+                    [Button(tr("review_ui.cancel_0", mark), callback_data="cancel:" + token)]
+                )
         await send(bot, owner, "\n\n".join(lines), Keyboard(buttons) if buttons else None)
     elif cmd == "/review" and len(parts) == 2:
         await show(home, bot, owner, parts[1])
@@ -162,17 +192,21 @@ async def command(home, bot, owner, cmd, text):
             await send(
                 bot,
                 owner,
-                "Зміну не збережено. Перевір код і поле. Лист до 1800 символів, відповідь до 900. Назву з оголошення змінити не можна.",
+                tr(
+                    "Зміну не збережено. Перевір код і поле. Лист до 1800 символів, відповідь до 900. Назву з оголошення змінити не можна."
+                ),
             )
             return
         await send(
             bot,
             owner,
-            f"Зміни збережено. Попередня згода для вакансії більше не діє.\nПерегляд із PDF у чаті — /review {parts[1]}",
+            tr("review_ui.changes_saved_previous_approval_revoked_review", parts[1]),
         )
     else:
         await send(
             bot,
             owner,
-            "Відкрий /jobs або /saved і підготуй відгук. Перегляд із PDF у чаті — /review код_пакета. Правки — /edit код_пакета letter текст.",
+            tr(
+                "Відкрий /jobs або /saved і підготуй відгук. Перегляд із PDF у чаті — /review код_пакета. Правки — /edit код_пакета letter текст."
+            ),
         )

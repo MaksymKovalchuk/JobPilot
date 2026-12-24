@@ -43,3 +43,4 @@ browser-data/
 screenshots/
 playwright-report/
 test-results/
+!src/jobpilot/locales/*.json

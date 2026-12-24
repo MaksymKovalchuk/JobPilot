@@ -40,7 +40,7 @@ assert len(d.posts) == 1
 
 The test uses a fake endpoint, so it never contacts an employer.
 
-JobPilot   /   243 offline tests passed   ·   Ruff checks passed   ·   No live applications sent during testing
+JobPilot   /   251 offline tests passed   ·   Ruff checks passed   ·   No live applications sent during testing
 
 ## What I check before I ship
 

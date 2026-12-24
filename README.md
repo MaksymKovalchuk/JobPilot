@@ -18,7 +18,15 @@ The demo imports a fictional role twice, runs the ranking and Telegram formatter
 
 <img src="docs/demo.png" width="430" alt="Offline Telegram preview for a fictional Flutter job. The technical match is 100% and the application score is 71 out of 100. Pay and work authorization remain unconfirmed.">
 
-*Preview rendered from the demo message and buttons. The bot interface is in Ukrainian.* In this example the candidate covers the required technologies. Pay and work authorization are still unknown. Neither score predicts whether the candidate will get an interview.
+*Preview rendered from the demo message and buttons. [See the Ukrainian version](docs/demo-uk.png).* In this example the candidate covers the required technologies. Pay and work authorization are still unknown. Neither score predicts whether the candidate will get an interview.
+
+## English and Ukrainian
+
+The demo opens in English. Use `./pilot demo --lang uk` to preview Ukrainian. On first pairing the bot chooses Ukrainian for Ukrainian Telegram accounts and English otherwise. Existing owners keep Ukrainian until they change it.
+
+Use `/language` to select a language, or type `/language en` or `/language uk`. The bot remembers your choice locally. It applies to new messages and interview coaching. Listings and profile evidence keep their original wording. CV and cover letter generation stays in English.
+
+[English setup guide](docs/guide-en.md) · [Українська інструкція](docs/guide-uk.md)
 
 ## How a listing becomes an application
 
@@ -55,7 +63,7 @@ The browser tests require Google Chrome. They run headlessly with intercepted re
 .venv/bin/python -m pytest -q
 ```
 
-For the full bot, see the [Ukrainian setup and operations guide](docs/guide-uk.md). Read the [data boundaries](SECURITY.md) before connecting an account. The live app uses macOS Keychain and optionally launchd. This project runs from a checkout.
+For the full bot, see the [setup guide](docs/guide-en.md). Read the [data boundaries](SECURITY.md) before connecting an account. The live app uses macOS Keychain and optionally launchd. This project runs from a checkout.
 
 ## Rights
 

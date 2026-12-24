@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .app import ROOT
+from .i18n import tr
 from .queue import flag
 
 LABEL = "local.jobpilot.agent"
@@ -54,10 +55,12 @@ def manage(action, home):
     if action == "service-status":
         pid = re.search(r"(?m)^\s*pid = (\d+)$", active.stdout)
         if not pid:
-            return "Службу не завантажено." if active.returncode else "Служба очікує запуску."
+            return (
+                tr("Службу не завантажено.") if active.returncode else tr("Служба очікує запуску.")
+            )
         ready = flag(home, "telegram_ready") == pid[1]
         return f"JobPilot · PID {pid[1]} · " + (
-            "Telegram підключено при старті" if ready else "запуск ще не підтверджено"
+            tr("Telegram підключено при старті") if ready else tr("запуск ще не підтверджено")
         )
     config = spec(ROOT, Path.home())
     if path.exists():
@@ -70,7 +73,7 @@ def manage(action, home):
         if not active.returncode:
             launch("bootout", TARGET)
         path.unlink(missing_ok=True)
-        return "Автозапуск вимкнено."
+        return tr("Автозапуск вимкнено.")
     if action != "service-on" or not flag(home, "owner"):
         raise ValueError("setup required")
     if not active.returncode:
@@ -80,4 +83,4 @@ def manage(action, home):
         plistlib.dump(config, f)
     os.replace(f.name, path)
     launch("bootstrap", DOMAIN, str(path))
-    return "Службу завантажено. Перевір ./pilot service-status"
+    return tr("Службу завантажено. Перевір ./pilot service-status")

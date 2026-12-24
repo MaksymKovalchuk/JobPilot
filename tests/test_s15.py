@@ -113,7 +113,10 @@ def test_interactive(tmp_path):
     )
     ingest(h, [p])
     pilot = Pilot(h)
-    u = NS(effective_user=NS(id=1, is_bot=False), effective_chat=NS(id=1, type="private"))
+    u = NS(
+        effective_user=NS(id=1, is_bot=False, language_code="uk"),
+        effective_chat=NS(id=1, type="private"),
+    )
     assert pilot.authorized(u, pilot.secret)
     bot = AsyncMock()
     asyncio.run(pilot.show(bot, "review"))

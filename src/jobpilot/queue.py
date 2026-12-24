@@ -2,6 +2,7 @@ from .advice import review
 from .app import database, read
 from .boards import LOCATED, identity
 from .feeds import rank
+from .i18n import tr
 from .insights import analyse, fx
 from .personal import measure, record, rerank
 
@@ -213,9 +214,9 @@ def gaps(home):
         result = review(title, body, profile, prefs, analyse(title, body, prefs))
         counts.update(dict.fromkeys(result.match.verify + result.missing, 1))
     return (
-        f"Непідтверджені вимоги · вибірка {len(rows)} вакансій\n"
-        + ("\n".join(f"{k} — {v}" for k, v in counts.most_common(10)) or "Збігів не знайдено.")
-        + "\nПеревір, що вже робив і можеш підтвердити прикладом."
+        tr("queue.unconfirmed_requirements_sample_0_jobs", len(rows))
+        + ("\n".join(f"{k} — {v}" for k, v in counts.most_common(10)) or tr("Збігів не знайдено."))
+        + tr("queue.confirm_what_you_have_done_and_can_support_wit")
     )
 
 

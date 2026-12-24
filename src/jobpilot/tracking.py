@@ -8,6 +8,7 @@ from telegram.error import TelegramError
 
 from .applications import STATUS
 from .approvals import transaction
+from .i18n import tr
 from .review_ui import deadline, send
 
 STAGES = {
@@ -54,25 +55,25 @@ def change(home, owner, event, action):
 
 
 def render(row):
-    text = f"{row['company'][:45]} · {row['title'][:85]}\n{STATUS[row['state']]} · {deadline(row['updated'])}"
+    text = f"{row['company'][:45]} · {row['title'][:85]}\n{tr(STATUS[row['state']])} · {deadline(row['updated'])}"
     if row["http_status"]:
         text += f" · HTTP {row['http_status']}"
     stage = row["stage"]
     if not stage:
         return text, None
-    text += "\nЕтап · " + STAGES[stage]
+    text += tr("tracking.stage") + tr(STAGES[stage])
 
     def button(label, action):
         return Button(label, callback_data=f"track:{row['id']}:{action}")
 
-    buttons = [button(label, code) for code, label in STAGES.items() if code != stage]
+    buttons = [button(tr(label), code) for code, label in STAGES.items() if code != stage]
     lines = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     if stage in ACTIVE:
         if row["reminder"] == "pending":
-            text += "\nНагадати · " + deadline(row["due"])
+            text += tr("tracking.remind") + deadline(row["due"])
         elif row["reminder"] in ("unknown", "sending"):
-            text += "\nДоставка нагадування не підтверджена."
-        lines.append([button("⏰ Через 3 дні", "later"), button("Без нагадування", "off")])
+            text += tr("tracking.reminder_delivery_unconfirmed")
+        lines.append([button(tr("⏰ Через 3 дні"), "later"), button(tr("Без нагадування"), "off")])
     return text, Keyboard(lines)
 
 
@@ -88,12 +89,14 @@ async def history(home, bot, owner, page=0):
             .all()
         )
     if not rows:
-        await send(bot, owner, "Заявок немає. Почни з /jobs.")
+        await send(bot, owner, tr("Заявок немає. Почни з /jobs."))
         return
     await send(
         bot,
         owner,
-        "Мої заявки · кнопки змінюють лише локальні позначки. Роботодавці не отримують повідомлень.",
+        tr(
+            "Мої заявки · кнопки змінюють лише локальні позначки. Роботодавці не отримують повідомлень."
+        ),
     )
     for row in rows[:4]:
         await send(bot, owner, *render(row))
@@ -101,15 +104,15 @@ async def history(home, bot, owner, page=0):
         await send(
             bot,
             owner,
-            "Наступні заявки",
-            Keyboard([[Button("Далі", callback_data=f"journal:{page + 1}")]]),
+            tr("Наступні заявки"),
+            Keyboard([[Button(tr("Далі"), callback_data=f"journal:{page + 1}")]]),
         )
 
 
 async def callback(home, bot, owner, cb, verb, key):
     number, _, action = key.partition(":")
     if not number.isascii() or not number.isdigit() or len(number) > 12:
-        await cb.answer("Некоректна дія")
+        await cb.answer(tr("Некоректна дія"))
         return
     if verb == "journal":
         await cb.answer()
@@ -118,9 +121,9 @@ async def callback(home, bot, owner, cb, verb, key):
     try:
         stage = change(home, owner, int(number), action)
     except ValueError:
-        await cb.answer("Онови /applications")
+        await cb.answer(tr("Онови /applications"))
         return
-    await cb.answer("Збережено · " + STAGES[stage])
+    await cb.answer(tr("tracking.saved") + tr(STAGES[stage]))
     with transaction(home, owner) as q:
         row = (
             q(
@@ -156,7 +159,7 @@ async def remind(home, bot, owner):
         await send(
             bot,
             owner,
-            "⏰ Перевір, чи час написати рекрутеру. Це нагадування лише для тебе.\n" + text,
+            tr("tracking.check_whether_it_s_time_to_follow_up_with_the_") + text,
             kb,
         )
         state = "sent"
@@ -178,7 +181,7 @@ def stats(home, owner):
         sent = [r for r in apps if r["stage"]]
         pending = sum(r["reminder"] == "pending" for r in sent)
         stages = " · ".join(
-            f"{label} {sum(r['stage'] == k for r in sent)}" for k, label in STAGES.items()
+            f"{tr(label)} {sum(r['stage'] == k for r in sent)}" for k, label in STAGES.items()
         )
         interviews = q(
             """SELECT count(DISTINCT p.application) FROM progress p JOIN applications a ON p.application=a.id
@@ -191,23 +194,44 @@ def stats(home, owner):
         scan = q("SELECT sources,errors,listings,fresh FROM scans ORDER BY id DESC LIMIT 1").first()
     rate = f"{interviews / len(sent):.0%}" if sent else "—"
     lines = [
-        "📊 JobPilot · за весь час",
-        f"Оголошень {sum(jobs.values())} · за 7 днів +{recent}",
-        f"Нові {jobs.get('new', 0)} · збережені {jobs.get('saved', 0)} · пропущені {jobs.get('skipped', 0)} · приховані {jobs.get('review', 0)}",
-        "Джерела · " + (" · ".join(f"{s} {n}" for s, n in sources) or "—"),
+        tr("📊 JobPilot · за весь час"),
+        tr("tracking.listings_0_past_7_days_1", sum(jobs.values()), recent),
+        tr(
+            "tracking.new_0_saved_1_skipped_2_hidden_3",
+            jobs.get("new", 0),
+            jobs.get("saved", 0),
+            jobs.get("skipped", 0),
+            jobs.get("review", 0),
+        ),
+        tr("tracking.sources") + (" · ".join(f"{s} {n}" for s, n in sources) or "—"),
     ]
     if scan:
         lines.append(
-            f"Останній пошук · стрічок {scan[0]}, помилок {scan[1]}, записів {scan[2]}, нових у /jobs {scan[3]}"
+            tr(
+                "tracking.last_scan_feeds_0_errors_1_entries_2_new_in_jo",
+                scan[0],
+                scan[1],
+                scan[2],
+                scan[3],
+            )
         )
     lines.extend(
         [
             "",
-            f"Подано {len(sent)} · до співбесіди {interviews} ({rate})",
+            tr("tracking.applied_0_to_interview_1_2", len(sent), interviews, rate),
             stages,
-            f"Нагадувань заплановано {pending} · невизначених подач {sum(r['state'] == 'unknown' for r in apps)}",
+            tr(
+                "tracking.reminders_scheduled_0_uncertain_submissions_1",
+                pending,
+                sum(r["state"] == "unknown" for r in apps),
+            ),
             "",
-            f"Claude сьогодні (UTC) · {cost[0]}/10 спроб · оцінка CLI ${cost[1]:.3f} · без оцінки {cost[2]}",
+            tr(
+                "tracking.claude_today_utc_0_10_attempts_cli_estimate_1_",
+                cost[0],
+                f"{cost[1]:.3f}",
+                cost[2],
+            ),
         ]
     )
     return "\n".join(lines)

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 from .app import init, read
 from .feeds import Post
+from .i18n import tr
 from .presentation import card
 from .queue import cards, decide, ingest
 
@@ -46,13 +47,13 @@ def run():
     message, buttons = preview()
     return "\n".join(
         [
-            "JOBPILOT  /  OFFLINE DEMO",
-            "2 imports → 1 listing",
+            tr("demo"),
+            tr("imported"),
             "",
             unescape(re.sub("<[^>]+>", "", message)),
             "",
             *["   ·   ".join(line) for line in buttons],
             "",
-            "Saved locally in the demo. Temporary workspace removed.",
+            tr("done"),
         ]
     )
