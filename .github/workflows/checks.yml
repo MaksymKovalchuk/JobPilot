@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m venv .venv
-      - run: .venv/bin/python -m pip install --only-binary=:all: -r requirements.lock
+      - run: '.venv/bin/python -m pip install --only-binary=:all: -r requirements.lock'
       - run: .venv/bin/python -m pip check
       - run: .venv/bin/ruff check src tests migrations
       - run: ./pilot demo
