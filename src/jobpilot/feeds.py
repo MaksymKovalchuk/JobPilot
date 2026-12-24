@@ -188,8 +188,17 @@ async def fetch(client, label, url):
 
 async def scan(home, transport=None):
 
+    from .app import read
     from .boards import endpoints
     from .queue import flag, ingest
+
+    preferences = read(home)[1]
+    slots = asyncio.Semaphore(5)
+
+    async def selected(client, label, url):
+        async with slots:
+            posts = await asyncio.wait_for(fetch(client, label, url), 30)
+        return len(posts), [p for p in posts if rank(p, preferences)]
 
     feeds = {**FEEDS, **endpoints()}
     skipped = []
@@ -230,12 +239,13 @@ async def scan(home, transport=None):
                     flag(home, "usd", usd)
             except (httpx.HTTPError, ValueError, ParseError, DefusedXmlException):
                 pass
+        # Bound the number of decoded responses and discard non-matches per feed.
         results = await asyncio.gather(
-            *(asyncio.wait_for(fetch(client, k, u), 30) for k, u in feeds.items()),
-            return_exceptions=True,
+            *(selected(client, k, u) for k, u in feeds.items()), return_exceptions=True
         )
     stats = skipped
     all_posts = []
+    listing_count = 0
     for label, result in zip(feeds, results, strict=True):
         if isinstance(result, Exception):
             if (
@@ -248,8 +258,10 @@ async def scan(home, transport=None):
                     flag(home, "jobicy_wait", str(now + int(delay)))
             stats.append(f"{label} ⚠ {type(result).__name__}")
         else:
-            stats.append(f"{label} {len(result)}")
-            all_posts.extend(result)
+            count, matched = result
+            listing_count += count
+            stats.append(f"{label} {count}")
+            all_posts.extend(matched)
     n = ingest(home, all_posts)
     message = f"{datetime.now(UTC):%d.%m %H:%M UTC} · Нових за роллю: {n}\n" + " · ".join(stats)
     from .app import database
@@ -257,7 +269,7 @@ async def scan(home, transport=None):
     with database(home) as c:
         c.exec_driver_sql(
             "INSERT INTO scans(sources,errors,listings,fresh) VALUES(?,?,?,?)",
-            (len(feeds), sum(isinstance(x, Exception) for x in results), len(all_posts), n),
+            (len(feeds), sum(isinstance(x, Exception) for x in results), listing_count, n),
         )
         c.commit()
     flag(home, "scan", message)

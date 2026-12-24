@@ -21,7 +21,9 @@ def safe_dir(folder):
 
 
 def write(folder, name, data):
-    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(
+        dir=folder, prefix="jobpilot-", suffix=".tmp", delete=False
+    ) as tmp:
         tmp.write(data)
     os.replace(tmp.name, folder / name)
 

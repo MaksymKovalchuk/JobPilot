@@ -109,6 +109,10 @@ def ingest(home, posts, *, receipts=None):
                 "select job_id from source_posts where source=? and external_id=?", key
             ).scalar()
             jid = existing or duplicate(q, post)
+            if jid is not None and not q("SELECT 1 FROM delivery WHERE job_id=?", (jid,)).scalar():
+                if receipts is not None:
+                    receipts.append((jid, False))
+                continue
             fresh = jid is None
             if fresh:
                 jid = q(
@@ -145,7 +149,8 @@ def decide(home, jid, status, previous="new"):
         return False
     with database(home) as c:
         if not c.exec_driver_sql(
-            "update jobs set status=? where id=? and status=?", (status, jid, previous)
+            "update jobs set status=? where id=? and status=? and exists(select 1 from delivery where job_id=jobs.id)",
+            (status, jid, previous),
         ).rowcount:
             return False
         if previous == "review":

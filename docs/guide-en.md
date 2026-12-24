@@ -70,3 +70,16 @@ At 09:00 the bot combines yesterday’s totals with the current /top shortlist. 
 The raw listing total includes repeat scans. Counts by role include manual imports and use the first local discovery date of each recognized job family. Hidden roles and zero-priority matches are excluded. Saved and skipped jobs stay in the sample. Regional grouping uses a heuristic and can miss or merge similar postings. A listing counts under one primary track. A report combines current skill evidence with the last recorded priority, so it can change after a profile update.
 
 Technical averages exclude unrated roles. Salary medians require three or more explicit comparable amounts per track in the target currency, pay basis and period. Closed ranges use the midpoint. Skill shares use all counted roles in the selected group. The bot highlights a sole unconfirmed requirement only on rated matches with at least two confirmed items. Short descriptions may omit important requirements. Check the original before changing your profile. /gaps keeps the older sample of new and saved jobs. Report commands run locally without a paid model call.
+
+## Local storage
+
+The bot checks two minutes after startup and hourly thereafter. Maintenance runs when seven days have passed since the last successful run, or on the first check. /pause also pauses automatic maintenance. /cleanup previews a manual run. Only the owner can confirm it within ten minutes. The bot checks the plan again before applying it.
+
+- After 24 hours, remove recognized temporary files. The 30-day rule for AI and embedding cache files is reserved for future use.
+- After 30 days, remove untouched generated draft packages. Keep saved jobs, review drafts, edits, approvals, applications and uncertain deliveries.
+- After 60 days, archive skipped jobs and keep their source keys. After 90 days without updates, archive other eligible listings. Retain IDs and feedback so old buttons cannot target new jobs. Roll scans older than 90 days into totals.
+- Before modifying job data, scan history or drafts, create and test a local snapshot. Keep the latest five verified snapshots and leave unverifiable ones alone.
+
+/storage measures private files and process RSS. /health shows SQLite space available for reuse. Database files may stay the same size. Fetching uses five concurrent slots and drops non-matches per feed. There is no fixed memory cap.
+
+After an automatic failure, inspect /health and free disk space. If private/.maintenance-* exists, stop the service and preserve the folder. Its paths mirror private/. Compare with the live files and the latest verified snapshot before restoring missing files. Move the stage outside private/ after reconciliation. Restart and confirm /cleanup to resume automatic maintenance.

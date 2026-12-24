@@ -101,3 +101,7 @@ For the full bot, see the [setup guide](docs/guide-en.md). Read the [data bounda
 ## Rights
 
 Copyright © 2026 Maksym Kovalchuk. Portfolio project, all rights reserved. See [NOTICE](NOTICE).
+
+## Local storage
+
+The bot runs weekly maintenance while active. Use /storage for disk usage and process memory, /health for diagnostics and /cleanup for a manual preview. See [retention and recovery](docs/guide-en.md#local-storage) or [зберігання даних](docs/guide-uk.md#локальні-дані).

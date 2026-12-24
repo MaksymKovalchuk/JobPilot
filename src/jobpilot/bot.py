@@ -14,7 +14,16 @@ from telegram import LinkPreviewOptions
 from telegram.error import RetryAfter
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
-from . import application_ui, browser_ui, deep, reports, review_ui, shortlist, tracking
+from . import (
+    application_ui,
+    browser_ui,
+    deep,
+    maintenance_ui,
+    reports,
+    review_ui,
+    shortlist,
+    tracking,
+)
 from .app import database, read
 from .boards import BOARDS, NAMES, alert
 from .browser import Assistant
@@ -43,6 +52,9 @@ COMMANDS = {
     "saved": "Збережені",
     "draft": "Відкрити чернетку за кодом",
     "applications": "Заявки, етапи та нагадування",
+    "storage": "storage.cmd",
+    "cleanup": "storage.cleanup",
+    "health": "storage.health",
     "stats": "Статистика пошуку й витрат",
     "approvals": "Пакети й відкликання згоди",
     "review": "Фінальний перегляд із PDF у чаті",
@@ -229,6 +241,9 @@ class Pilot:
             if manual or flag(self.home, "paused") != "1":
                 await self.show(bot)
 
+    async def maintenance_tick(self, context):
+        await maintenance_ui.automatic(self)
+
     async def tick(self, context):
         language.set(self.lang)
         if self.owner and flag(self.home, "paused") != "1":
@@ -268,6 +283,9 @@ class Pilot:
         ingest(self.home, [post], receipts=receipts)
         jid, fresh = receipts[0]
         row = lookup(self.home, jid)
+        if row is None:
+            await msg.reply_text(tr("storage.archived"))
+            return
         if not fresh:
             dest = {
                 "new": "/jobs",
@@ -318,7 +336,9 @@ class Pilot:
                 print(tr("Telegram підключено. Залиш це вікно відкритим."), flush=True)
                 await self.show(context.bot)
             return
-        if cmd[1:] in reports.DAYS:
+        if cmd in ("/storage", "/cleanup", "/health"):
+            await maintenance_ui.command(self, msg, cmd)
+        elif cmd[1:] in reports.DAYS:
             arg = context.args[0].lower() if cmd == "/skills" and context.args else ""
             completed = bool(
                 cmd in ("/daily", "/weekly")
@@ -426,7 +446,9 @@ class Pilot:
             )
             with database(home, True) as c:
                 counts = dict(
-                    c.exec_driver_sql("select status,count(*) from jobs group by status").all()
+                    c.exec_driver_sql(
+                        "select status,count(*) from jobs join delivery on delivery.job_id=jobs.id group by status"
+                    ).all()
                 )
             await msg.reply_text(
                 tr(
@@ -511,6 +533,9 @@ class Pilot:
         language.set(self.lang)
         cb = update.callback_query
         action, _, key = (cb.data or "").partition(":")
+        if action == "maint":
+            await maintenance_ui.confirm(self, cb, key)
+            return
         if action == "lang" and key in ("en", "uk"):
             await cb.answer()
             await self.select_language(context.bot, key)
@@ -717,6 +742,12 @@ def run(home, setup=False):
                 + tr("bot.in_telegram_stop_with_ctrl_c"),
                 flush=True,
             )
+        app.job_queue.run_repeating(
+            pilot.maintenance_tick,
+            interval=3600,
+            first=120,
+            job_kwargs={"coalesce": True, "misfire_grace_time": None},
+        )
         app.job_queue.run_repeating(
             pilot.tick,
             interval=60,

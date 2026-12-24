@@ -3,18 +3,24 @@
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 from pathlib import Path
 
-from .app import DB, database, doctor, guard
+from .app import DB, database, doctor, guard, init
+
+
+def checksum(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def manifest(folder):
     return {
-        str(f.relative_to(folder)): hashlib.sha256(f.read_bytes()).hexdigest()
+        str(f.relative_to(folder)): checksum(f)
         for f in sorted(folder.rglob("*"))
-        if f.is_file() and f.name != "manifest.json"
+        if f.is_file() and f != folder / "manifest.json"
     }
 
 
@@ -25,18 +31,29 @@ def copy(source, target):
         if path.is_file():
             dest = target / path.relative_to(source)
             dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            dest.write_bytes(path.read_bytes())
+            shutil.copyfile(path, dest)
             dest.chmod(0o600)
 
 
 def drill(folder):
     if folder.is_symlink() or any(f.is_symlink() for f in folder.rglob("*")):
         raise ValueError("symlink")
+    allowed = {DB, "manifest.json", "profile.json", "preferences.json", "resume.json", "drafts"}
+    if any(p.name not in allowed for p in folder.iterdir()):
+        raise ValueError("unexpected backup files")
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         restored = Path(tmp)
         copy(folder, restored)
         if manifest(restored) != json.loads((restored / "manifest.json").read_bytes()):
             raise ValueError("snapshot mismatch")
+        if not all(
+            (restored / name).is_file() for name in (DB, "profile.json", "preferences.json")
+        ):
+            raise ValueError("incomplete backup")
+        with database(restored, True) as source:
+            version = source.exec_driver_sql("select version_num from alembic_version").scalar_one()
+        if version in {"001", "002", "003", "004", "005"}:
+            init(restored)  # Run migrations only on the disposable restore.
         doctor(restored)
         with database(restored) as c:
             q = c.exec_driver_sql

@@ -224,7 +224,9 @@ def rerank(q):
         if q("SELECT value FROM settings WHERE name='learning'").scalar() != "0"
         else {}
     )
-    for jid, tier, base, raw in q("SELECT job_id,tier,base,tags FROM recommendations").all():
+    for jid, tier, base, raw in q(
+        "SELECT job_id,tier,base,tags FROM recommendations JOIN delivery USING(job_id)"
+    ).all():
         tags = json.loads(raw)
         # User interest orders tied scores without changing skill coverage or eligibility.
         interest = next((t.priority for t in TRACKS.values() if t.name == tags.get("role")), 0)
